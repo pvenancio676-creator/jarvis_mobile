@@ -248,7 +248,7 @@ class ProjectManager:
         elif clean_role == "gallery":
             idx = int(item_index or 1)
             for sec in meta.get("sections", []):
-                if sec.get("block") == "gallery_portfolio":
+                if sec.get("block") in ("gallery_portfolio", "gallery_lightbox_video"):
                     gitems = sec.setdefault("data", {}).setdefault("items", [])
                     if 1 <= idx <= len(gitems):
                         fname = f"gallery_{idx}_{stamp}{ext}"
@@ -259,6 +259,72 @@ class ProjectManager:
             raise ValueError(f"Tipo de imagem desconhecido: {clean_role}")
 
         return self._compile_and_write(slug, meta)
+
+    def get_xray_summary(self, slug: str) -> str:
+        """Retorna um mapa Raio-X super compacto das seções e tema do projeto para o cérebro da IA."""
+        meta = self.load_meta(slug)
+        if not meta:
+            return ""
+        theme = meta.get("theme") or {}
+        lines = [
+            f"PROJETO ATUAL ({meta.get('slug', slug)}): {meta.get('name', slug)} | tipo={meta.get('type', 'site')} | arquitetura={meta.get('architecture', '')}",
+            (
+                f"TEMA: motor={theme.get('design_engine', 'default')}, modo={theme.get('mode', 'dark')}, "
+                f"cor1={theme.get('primary_color', '')}, cor2={theme.get('secondary_color', '')}, "
+                f"fundo={theme.get('bg_color', '')}, fx={theme.get('background_fx', 'none')}, "
+                f"fonte={theme.get('font_pair', 'modern_tech')}, toggle_tema={bool(theme.get('theme_toggle', False))}"
+            ),
+        ]
+        extras = []
+        if meta.get("whatsapp"):
+            extras.append(f"whatsapp={meta['whatsapp']}")
+        if meta.get("pix_key"):
+            extras.append(f"pix={meta['pix_key']}")
+        if meta.get("open_hours"):
+            extras.append(f"horario={meta['open_hours']}")
+        if meta.get("loyalty_goal"):
+            extras.append(f"fidelidade={meta['loyalty_goal']} selos")
+        if meta.get("neighborhood_fees"):
+            extras.append(f"bairros={len(meta['neighborhood_fees'])}")
+        if meta.get("pin_code"):
+            extras.append(f"pin_vip={meta['pin_code']}")
+        if meta.get("multi_tab"):
+            extras.append("multi_abas=SIM")
+        if extras:
+            lines.append("CONFIGS: " + " | ".join(extras))
+
+        sections = meta.get("sections") or []
+        if sections:
+            lines.append("SEÇÕES (use índice 0-based ou nome do bloco):")
+            for i, sec in enumerate(sections[:18]):
+                if not isinstance(sec, dict):
+                    continue
+                bname = str(sec.get("block") or "?")
+                d = sec.get("data") or {}
+                details = []
+                for k in ("headline", "title", "badge", "subtitle", "subheadline", "coupon_code", "price", "calc_mode"):
+                    val = str(d.get(k) or "").strip()
+                    if val:
+                        details.append(f'{k}="{val[:45]}"')
+                        if len(details) >= 2:
+                            break
+                if bname == "menu_pro" and isinstance(d.get("items"), list):
+                    sample = ", ".join(
+                        f"{idx+1}.{it.get('name','?')} ({it.get('price','')})"
+                        for idx, it in enumerate(d["items"][:5]) if isinstance(it, dict)
+                    )
+                    details.append(f"layout={d.get('layout','lista_ifood')}, {len(d['items'])} itens [{sample}]")
+                elif isinstance(d.get("items"), list):
+                    details.append(f"{len(d['items'])} itens")
+                elif isinstance(d.get("posts"), list):
+                    details.append(f"{len(d['posts'])} artigos")
+                elif isinstance(d.get("questions"), list):
+                    details.append(f"{len(d['questions'])} perguntas")
+                elif isinstance(d.get("steps"), list):
+                    details.append(f"{len(d['steps'])} etapas")
+                desc = " | ".join(details) if details else "padrão"
+                lines.append(f"  [{i}] {bname}: {desc}")
+        return "\n".join(lines)
 
     def list_projects(self) -> List[Dict[str, Any]]:
         items = []
@@ -346,10 +412,18 @@ class ProjectManager:
         if changes.get("whatsapp"):
             meta["whatsapp"] = str(changes["whatsapp"]).strip()
 
-        # 2. Tema, direção de arte, background, fonte, animação e micro-sons
+        # 2. Tema, direção de arte, geometria CSS, background, fonte, animação e micro-sons
         theme = meta.setdefault("theme", {})
+        if isinstance(changes.get("apply_theme"), dict):
+            for tk, tv in changes["apply_theme"].items():
+                if tv is not None:
+                    theme[tk] = tv
         if changes.get("art_style"):
             meta["art_style"] = str(changes["art_style"]).strip().lower()
+        if changes.get("design_engine"):
+            theme["design_engine"] = str(changes["design_engine"]).strip().lower()
+        if changes.get("theme_toggle") is not None:
+            theme["theme_toggle"] = bool(changes["theme_toggle"])
         if changes.get("primary_color"):
             theme["primary_color"] = sanitize_color(changes["primary_color"], theme.get("primary_color", "#f97316"))
         if changes.get("secondary_color"):
@@ -366,6 +440,39 @@ class ProjectManager:
             theme["animation"] = str(changes["animation"]).strip().lower()
         if changes.get("sound_fx") is not None:
             theme["sound_fx"] = bool(changes["sound_fx"])
+
+        # 2.5 Configurações Pro de Comércio, Acesso VIP e Multi-Abas SPA
+        if "pix_key" in changes and changes["pix_key"] is not None:
+            meta["pix_key"] = str(changes["pix_key"]).strip()
+            for sec in meta.get("sections", []):
+                if sec.get("block") in ("menu_pro", "event_gifts_pix", "biolink_media"):
+                    sec.setdefault("data", {})["pix_key"] = meta["pix_key"]
+        if "open_hours" in changes and changes["open_hours"] is not None:
+            meta["open_hours"] = str(changes["open_hours"]).strip()
+            for sec in meta.get("sections", []):
+                if sec.get("block") == "menu_pro":
+                    sec.setdefault("data", {})["open_hours"] = meta["open_hours"]
+                elif str(sec.get("block", "")).startswith("hero_"):
+                    sec.setdefault("data", {})["hours"] = meta["open_hours"]
+        if isinstance(changes.get("neighborhood_fees"), list):
+            meta["neighborhood_fees"] = changes["neighborhood_fees"]
+            for sec in meta.get("sections", []):
+                if sec.get("block") == "menu_pro":
+                    sec.setdefault("data", {})["neighborhood_fees"] = changes["neighborhood_fees"]
+        if changes.get("loyalty_goal") is not None:
+            try:
+                meta["loyalty_goal"] = max(0, int(changes["loyalty_goal"]))
+            except (TypeError, ValueError):
+                pass
+            for sec in meta.get("sections", []):
+                if sec.get("block") == "menu_pro":
+                    sec.setdefault("data", {})["loyalty_goal"] = meta.get("loyalty_goal", 0)
+        if changes.get("remove_pin"):
+            meta["pin_code"] = ""
+        elif "pin_code" in changes and changes["pin_code"] is not None:
+            meta["pin_code"] = str(changes["pin_code"]).strip()
+        if changes.get("multi_tab") is not None:
+            meta["multi_tab"] = bool(changes["multi_tab"])
 
         # 3. Layout do cardápio & entrega
         def _safe_float(val, fallback=0.0):
@@ -476,24 +583,140 @@ class ProjectManager:
 
         meta["items"] = menu_items
 
-        # 5. Manipulação de blocos / seções (trocar hero, adicionar ou remover seção)
+        # 5. Manipulação universal de blocos / seções (Raio-X: editar, reordenar, adicionar, remover)
+        sections = meta.setdefault("sections", [])
+
         if changes.get("hero_style"):
             new_hero = str(changes["hero_style"]).strip().lower()
-            for sec in meta.get("sections", []):
+            for sec in sections:
                 if str(sec.get("block", "")).startswith("hero_"):
                     sec["block"] = new_hero
                     break
 
-        if isinstance(changes.get("add_section"), dict) and changes["add_section"].get("block"):
-            new_sec = {
-                "block": str(changes["add_section"]["block"]).strip().lower(),
-                "data": changes["add_section"].get("data") if isinstance(changes["add_section"].get("data"), dict) else {},
-            }
-            meta.setdefault("sections", []).append(new_sec)
+        # 5.1 Edição Cirúrgica Universal de qualquer seção por índice (0-based) ou nome do bloco
+        sec_updates = []
+        if isinstance(changes.get("update_section"), dict):
+            sec_updates.append(changes["update_section"])
+        elif isinstance(changes.get("update_section"), list):
+            sec_updates.extend(x for x in changes["update_section"] if isinstance(x, dict))
+        if isinstance(changes.get("update_sections"), list):
+            sec_updates.extend(x for x in changes["update_sections"] if isinstance(x, dict))
 
-        if changes.get("remove_section"):
-            rem_b = str(changes["remove_section"]).strip().lower()
-            meta["sections"] = [s for s in meta.get("sections", []) if str(s.get("block", "")).lower() != rem_b]
+        for supd in sec_updates:
+            target_sec = None
+            s_idx = supd.get("index")
+            s_blk = str(supd.get("block") or "").strip().lower()
+            if s_idx is not None:
+                try:
+                    idx_int = int(s_idx)
+                    if -len(sections) <= idx_int < len(sections):
+                        target_sec = sections[idx_int]
+                except (TypeError, ValueError):
+                    pass
+            if target_sec is None and s_blk:
+                for sec in sections:
+                    if str(sec.get("block", "")).lower() == s_blk:
+                        target_sec = sec
+                        break
+                if target_sec is None:
+                    for sec in sections:
+                        if s_blk in str(sec.get("block", "")).lower():
+                            target_sec = sec
+                            break
+            if target_sec is not None:
+                if supd.get("new_block"):
+                    target_sec["block"] = str(supd["new_block"]).strip().lower()
+                sdata = target_sec.setdefault("data", {})
+                payload = supd.get("data") or supd.get("fields")
+                if isinstance(payload, dict):
+                    for k, v in payload.items():
+                        sdata[k] = v
+                # Também aceita chaves diretas comuns no objeto update_section
+                for k, v in supd.items():
+                    if k not in ("index", "block", "new_block", "data", "fields") and v is not None:
+                        sdata[k] = v
+
+        # 5.2 Reordenar seções (move_section)
+        if isinstance(changes.get("move_section"), dict) and len(sections) >= 2:
+            mv = changes["move_section"]
+            from_idx = None
+            if mv.get("from_index") is not None:
+                try:
+                    fi = int(mv["from_index"])
+                    if -len(sections) <= fi < len(sections):
+                        from_idx = fi if fi >= 0 else len(sections) + fi
+                except (TypeError, ValueError):
+                    pass
+            elif mv.get("block"):
+                blk_needle = str(mv["block"]).strip().lower()
+                for i, sec in enumerate(sections):
+                    if blk_needle in str(sec.get("block", "")).lower():
+                        from_idx = i
+                        break
+            if from_idx is not None:
+                direction = str(mv.get("direction") or "").strip().lower()
+                to_idx = mv.get("to_index")
+                if direction == "up":
+                    to_idx = max(0, from_idx - 1)
+                elif direction == "down":
+                    to_idx = min(len(sections) - 1, from_idx + 1)
+                elif direction == "top":
+                    to_idx = 1 if sections and str(sections[0].get("block", "")).startswith("hero_") else 0
+                elif direction == "bottom":
+                    to_idx = len(sections) - 1
+                if to_idx is not None:
+                    try:
+                        ti = max(0, min(len(sections) - 1, int(to_idx)))
+                        moved = sections.pop(from_idx)
+                        sections.insert(ti, moved)
+                    except (TypeError, ValueError):
+                        pass
+
+        # 5.3 Adicionar seção(ões) com suporte a posição
+        to_add = []
+        if isinstance(changes.get("add_section"), dict) and changes["add_section"].get("block"):
+            to_add.append(changes["add_section"])
+        elif isinstance(changes.get("add_section"), str) and changes["add_section"].strip():
+            to_add.append({"block": changes["add_section"].strip(), "data": {}})
+        if isinstance(changes.get("add_sections"), list):
+            for item in changes["add_sections"]:
+                if isinstance(item, dict) and item.get("block"):
+                    to_add.append(item)
+                elif isinstance(item, str) and item.strip():
+                    to_add.append({"block": item.strip(), "data": {}})
+
+        for item in to_add:
+            new_sec = {
+                "block": str(item["block"]).strip().lower(),
+                "data": item.get("data") if isinstance(item.get("data"), dict) else {},
+            }
+            pos = item.get("position") if item.get("position") is not None else item.get("index")
+            if pos == "after_hero":
+                sections.insert(min(1, len(sections)), new_sec)
+            elif pos == "top":
+                sections.insert(0, new_sec)
+            elif pos is not None:
+                try:
+                    sections.insert(max(0, min(len(sections), int(pos))), new_sec)
+                except (TypeError, ValueError):
+                    sections.append(new_sec)
+            else:
+                sections.append(new_sec)
+
+        # 5.4 Remover seção por índice (0-based) ou nome do bloco
+        if changes.get("remove_section") is not None and changes.get("remove_section") != "":
+            rem_val = changes["remove_section"]
+            rem_idx = None
+            if isinstance(rem_val, int):
+                rem_idx = rem_val
+            elif isinstance(rem_val, str) and re.fullmatch(r"-?\d+", rem_val.strip()):
+                rem_idx = int(rem_val.strip())
+            if rem_idx is not None:
+                if -len(sections) <= rem_idx < len(sections):
+                    sections.pop(rem_idx)
+            else:
+                rem_b = str(rem_val).strip().lower()
+                meta["sections"] = [s for s in sections if str(s.get("block", "")).lower() != rem_b]
 
         # 6. Personalização de Link & SEO (Open Graph WhatsApp)
         if any(k in changes for k in ("custom_link", "repo_name", "seo_title", "seo_description")):

@@ -164,7 +164,11 @@ def render_dashboard_block(
     <div class="s-card">
       <div class="table-top-bar">
         <h3>{title or "Registros Recentes"}</h3>
-        <input type="search" id="studioTableSearch" placeholder="Filtrar registros..." />
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input type="search" id="studioTableSearch" placeholder="Filtrar registros..." />
+          <button type="button" class="btn btn-outline btn-sm" id="studioTableCsv">📥 CSV</button>
+          <button type="button" class="btn btn-outline btn-sm" id="studioTablePdf">🖨️ PDF</button>
+        </div>
       </div>
       <div class="table-scroll">
         <table class="studio-table" id="studioDataTable">
@@ -179,13 +183,30 @@ def render_dashboard_block(
 (function initDataTable() {
   const inp = document.getElementById("studioTableSearch");
   const tbl = document.getElementById("studioDataTable");
-  if (!inp || !tbl) return;
-  inp.addEventListener("input", () => {
-    const q = inp.value.trim().toLowerCase();
-    tbl.querySelectorAll("tbody tr").forEach((tr) => {
-      tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none";
+  if (!tbl) return;
+  if (inp) {
+    inp.addEventListener("input", () => {
+      const q = inp.value.trim().toLowerCase();
+      tbl.querySelectorAll("tbody tr").forEach((tr) => {
+        tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none";
+      });
     });
-  });
+  }
+  const csvBtn = document.getElementById("studioTableCsv");
+  if (csvBtn) {
+    csvBtn.addEventListener("click", () => {
+      const rows = Array.from(tbl.querySelectorAll("tr")).map((tr) =>
+        Array.from(tr.children).map((td) => '"' + String(td.textContent || "").replace(/"/g, '""') + '"').join(",")
+      );
+      const blob = new Blob([rows.join("\\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "relatorio.csv";
+      a.click();
+    });
+  }
+  const pdfBtn = document.getElementById("studioTablePdf");
+  if (pdfBtn) pdfBtn.addEventListener("click", () => window.print());
 })();
 """
 

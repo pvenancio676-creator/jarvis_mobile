@@ -118,7 +118,7 @@ class JarvisHandler(BaseHTTPRequestHandler):
             force_refresh = qs.get("refresh", ["0"])[0] == "1"
             self.send_json({
                 "ok": True,
-                "phase": 4,
+                "phase": 5,
                 "llm_online": check_llm_online(),
                 "model_name": MODEL_NAME,
                 "projects_dir": str(PROJECTS.projects_dir),
@@ -127,6 +127,13 @@ class JarvisHandler(BaseHTTPRequestHandler):
                 "memory": MEMORY.get_stats(),
                 "crm": MEMORY.get_crm_summary(),
                 "ocr_buffer_count": len(AGENT._ocr_buffer),
+            })
+            return
+
+        if path == "/api/styles":
+            self.send_json({
+                "ok": True,
+                "styles": MEMORY.list_custom_styles(),
             })
             return
 
@@ -153,6 +160,7 @@ class JarvisHandler(BaseHTTPRequestHandler):
             self.send_json({
                 "profile": MEMORY.get_profile(),
                 "summary": MEMORY.get_latest_summary(sid),
+                "styles": MEMORY.list_custom_styles(),
                 "stats": MEMORY.get_stats(),
             })
             return
@@ -359,6 +367,12 @@ class JarvisHandler(BaseHTTPRequestHandler):
             self.send_json({"ok": deleted, "clients": MEMORY.list_clients(), "summary": MEMORY.get_crm_summary()})
             return
 
+        if path.startswith("/api/styles/"):
+            sname = urllib.parse.unquote(path[len("/api/styles/"):]).strip("/")
+            deleted = MEMORY.delete_custom_style(sname)
+            self.send_json({"ok": deleted, "styles": MEMORY.list_custom_styles()})
+            return
+
         if path.startswith("/api/projects/"):
             slug = urllib.parse.unquote(path[len("/api/projects/"):]).strip("/")
             deleted = PROJECTS.delete_project(slug)
@@ -402,15 +416,16 @@ def main():
     gh = get_github_status()
     ocr = get_ocr_status()
     crm = MEMORY.get_crm_summary()
-    print("=" * 56, flush=True)
-    print("  J.A.R.V.I.S. MOBILE - TURBO (SUPER STUDIO v2) ONLINE", flush=True)
+    styles = MEMORY.list_custom_styles()
+    print("=" * 60, flush=True)
+    print("  J.A.R.V.I.S. MOBILE - FASE 5 (SUPER STUDIO NEURAL) ONLINE", flush=True)
     print(f"  Interface : http://{HOST}:{PORT}", flush=True)
     print(f"  Motor IA  : {LLM_URL} ({MODEL_NAME})", flush=True)
     print(f"  Projetos  : {PROJECTS.projects_dir}", flush=True)
-    print(f"  Memória   : {MEMORY.db_path} ({crm['total_clients']} clientes CRM)", flush=True)
+    print(f"  Memória   : {MEMORY.db_path} ({crm['total_clients']} CRM | {len(styles)} estilos)", flush=True)
     print(f"  GitHub    : {gh['message']}", flush=True)
-    print(f"  OCR Print : {ocr['message']}", flush=True)
-    print("=" * 56, flush=True)
+    print(f"  OCR/PDF   : {ocr['message']}", flush=True)
+    print("=" * 60, flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

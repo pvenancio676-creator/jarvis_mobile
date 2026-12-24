@@ -89,17 +89,35 @@ def _extract_menu_hints(text: str) -> Dict[str, Any]:
     }
 
 
-def extract_text_from_base64(image_b64: str, filename: str = "print.png") -> Dict[str, Any]:
-    """Decodifica imagem base64 (ou data URL) e extrai texto com Tesseract."""
-    status = get_ocr_status()
-    if not status["available"]:
-        raise RuntimeError(status["message"])
+def _extract_pdf_text_bytes(raw_bytes: bytes, tmp_dir: str) -> str:
+    pdf_path = Path(tmp_dir) / "menu.pdf"
+    pdf_path.write_bytes(raw_bytes)
+    pdftotext = shutil.which("pdftotext")
+    if pdftotext:
+        res = subprocess.run([pdftotext, "-layout", str(pdf_path), "-"], capture_output=True, text=True, timeout=30)
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout
 
+    # Fallback em Python puro: extrai strings literais de streams PDF simples sem compressão
+    decoded = raw_bytes.decode("latin-1", errors="ignore")
+    chunks = re.findall(r"\(([^()]{2,120})\)\s*Tj", decoded)
+    if chunks:
+        return "\n".join(chunks)
+    raise RuntimeError("Não consegui ler este PDF. Instale o leitor no Termux com 'jarvis-update' (poppler) ou envie um print do cardápio.")
+
+
+def extract_text_from_base64(image_b64: str, filename: str = "print.png") -> Dict[str, Any]:
+    """Decodifica imagem ou PDF em base64 (ou data URL) e extrai texto localmente."""
     data = image_b64.strip()
     ext = Path(filename).suffix.lower() or ".png"
+    is_pdf = ext == ".pdf" or data.startswith("data:application/pdf")
+
     if "," in data and data.startswith("data:"):
         header, data = data.split(",", 1)
-        if "jpeg" in header or "jpg" in header:
+        if "pdf" in header:
+            is_pdf = True
+            ext = ".pdf"
+        elif "jpeg" in header or "jpg" in header:
             ext = ".jpg"
         elif "webp" in header:
             ext = ".webp"
@@ -109,12 +127,29 @@ def extract_text_from_base64(image_b64: str, filename: str = "print.png") -> Dic
     try:
         raw_bytes = base64.b64decode(data)
     except Exception as exc:
-        raise ValueError(f"Imagem inválida (base64): {exc}")
+        raise ValueError(f"Arquivo inválido (base64): {exc}")
 
     if len(raw_bytes) < 64:
-        raise ValueError("Arquivo de imagem vazio ou corrompido.")
+        raise ValueError("Arquivo vazio ou corrompido.")
     if len(raw_bytes) > 15 * 1024 * 1024:
-        raise ValueError("Imagem muito grande (máximo 15 MB).")
+        raise ValueError("Arquivo muito grande (máximo 15 MB).")
+
+    if is_pdf or raw_bytes[:4] == b"%PDF":
+        with tempfile.TemporaryDirectory(prefix="jarvis_pdf_") as tmp:
+            raw_text = _extract_pdf_text_bytes(raw_bytes, tmp)
+            cleaned = _clean_ocr_text(raw_text)
+            hints = _extract_menu_hints(cleaned)
+            return {
+                "ok": True,
+                "text": cleaned,
+                "lines": len(cleaned.splitlines()) if cleaned else 0,
+                "hints": hints,
+                "lang_used": "pdf",
+            }
+
+    status = get_ocr_status()
+    if not status["available"]:
+        raise RuntimeError(status["message"])
 
     with tempfile.TemporaryDirectory(prefix="jarvis_ocr_") as tmp:
         img_path = Path(tmp) / f"input{ext}"
@@ -125,7 +160,6 @@ def extract_text_from_base64(image_b64: str, filename: str = "print.png") -> Dic
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
 
         if res.returncode != 0 and lang_args:
-            # Fallback sem flag -l caso o tessdata por tenha algum problema
             res = subprocess.run(
                 ["tesseract", str(img_path), "stdout", "--psm", "6"],
                 capture_output=True,

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#050a14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>J.A.R.V.I.S. Mobile • Super Studio v2</title>
+  <title>J.A.R.V.I.S. Mobile • Super Studio Neural</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="stylesheet" href="/style.css" />
@@ -78,7 +78,7 @@
       <div class="hud-telemetry">
         <div class="telemetry-pill" id="activityPill">
           <span class="pill-pulse"></span>
-          <span class="pill-text" id="activityText">SUPER STUDIO v2 • AGUARDANDO COMANDO</span>
+          <span class="pill-text" id="activityText">SUPER STUDIO NEURAL • AGUARDANDO COMANDO</span>
         </div>
         <div class="activity-steps" id="activitySteps" aria-live="polite"></div>
       </div>
@@ -87,16 +87,16 @@
     <!-- Chat Feed -->
     <main class="chat-feed" id="chatFeed">
       <div class="welcome-card" id="welcomeCard">
-        <p class="welcome-tag">MODO TURBO • QWEN 3.5 2B + SUPER STUDIO v2 + CRM + VOZ</p>
-        <h1>Olá, chefe. Pronto para fechar novos projetos?</h1>
+        <p class="welcome-tag">FASE 5 • SUPER STUDIO NEURAL • 50 BLOCOS + 4 GEOMETRIAS + PROSPECÇÃO</p>
+        <h1>Olá, chefe. O que vamos construir hoje?</h1>
         <p class="welcome-desc">
-          Crie cardápios com meio-a-meio e cupons, sites com Antes/Depois, convites RSVP, propostas comerciais ou mande um print no botão de imagem.
+          Crie cardápios com Pix automático, Monte o Seu, Roleta, Quiz, Simuladores, Recibos PDF, Áreas VIP, clone links existentes ou mande prints/PDF no botão de anexo.
         </p>
         <div class="quick-chips">
-          <button class="chip" data-prompt="Cria um cardápio digital completo para a Pizzaria Forno Nobre com pizza meio-a-meio, borda recheada e cupom PRIMEIRA10.">Pizzaria Meio-a-Meio</button>
-          <button class="chip" data-prompt="Cria um site para o Studio Bella Lash (extensão de cílios e estética) com slider Antes e Depois e agendamento no WhatsApp.">Estética Antes/Depois</button>
-          <button class="chip" data-prompt="Cria um convite digital interativo de aniversário da Laura com confirmação de presença no WhatsApp.">Convite Digital RSVP</button>
-          <button class="chip" data-prompt="Cria uma proposta comercial de R$ 297 para o dono da Pizzaria Forno Nobre.">Gerar Proposta R$ 297</button>
+          <button class="chip" data-prompt="Cria um cardápio Monte o Seu para a Açaí Tropical Prime estilo Neobrutalismo com fidelidade de 10 selos e chave Pix 11999999999.">Monte seu Açaí + Pix</button>
+          <button class="chip" data-prompt="Cria um pacote de prospecção completo para a Pizzaria Forno Nobre cobrando R$ 297.">Pacote Prospecção R$ 297</button>
+          <button class="chip" data-prompt="Cria um simulador de orçamento por metro quadrado para a Mestre Obras & Reformas estilo Editorial Luxo com botão de alternar tema.">Simulador + Tema Claro/Escuro</button>
+          <button class="chip" data-prompt="Cria um gerador de recibo e orçamento em PDF para a Studio Criativo.">Gerador de Recibo PDF</button>
         </div>
       </div>
     </main>
@@ -110,7 +110,7 @@
 
     <!-- OCR Buffer Banner -->
     <div class="ocr-banner hidden" id="ocrBanner">
-      <span id="ocrBannerText">📸 1 print lido na memória</span>
+      <span id="ocrBannerText">📸 1 arquivo lido na memória</span>
       <div class="ocr-banner-actions">
         <button type="button" id="btnBuildFromOcr" class="ocr-go-btn">Montar Cardápio</button>
         <button type="button" id="btnClearOcr" class="ocr-clear-btn">Limpar</button>
@@ -120,8 +120,8 @@
     <!-- Input Composer -->
     <footer class="composer-wrap">
       <form class="composer" id="chatForm">
-        <input type="file" id="ocrFileInput" accept="image/*" hidden />
-        <button type="button" class="mic-btn" id="btnUploadPrint" title="Enviar print de cardápio ou WhatsApp (OCR)" aria-label="Anexar print">
+        <input type="file" id="ocrFileInput" accept="image/*,.pdf,application/pdf" hidden />
+        <button type="button" class="mic-btn" id="btnUploadPrint" title="Enviar print ou PDF de cardápio (OCR)" aria-label="Anexar print ou PDF">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
             <circle cx="8.5" cy="8.5" r="1.5"></circle>
@@ -141,7 +141,7 @@
         <textarea
           id="promptInput"
           rows="1"
-          placeholder="Crie um site, proposta, convite ou mande um print..."
+          placeholder="Crie um site, cole um link, mande um print/PDF ou peça várias ações..."
           autocomplete="off"
         ></textarea>
 
@@ -160,7 +160,7 @@
     <div class="preview-header">
       <div class="preview-top-row">
         <div class="preview-title-wrap">
-          <span class="preview-badge">SUPER STUDIO v2 • PREVIEW AO VIVO</span>
+          <span class="preview-badge">SUPER STUDIO NEURAL • PREVIEW AO VIVO</span>
           <span class="preview-name" id="previewName">Nenhum projeto selecionado</span>
         </div>
         <div class="preview-fixed-btns">
@@ -266,13 +266,14 @@
       </form>
 
       <div class="mem-card qr-card">
-        <div class="mem-card-title">QR Code Pronto para Mesas / Cartão</div>
+        <div class="mem-card-title">QR Code & Placa de Mesa Pronta (PNG)</div>
         <p class="mem-summary" id="lqUrlDisplay">Toque em "Publicar e Gerar QR Code" acima para colocar o site no ar e gerar o QR Code automaticamente.</p>
         <div class="qr-img-box hidden" id="lqQrBox">
-          <img id="lqQrImg" alt="QR Code do site" />
-          <div class="lq-btn-row" style="justify-content:center;">
+          <img id="lqQrImg" alt="QR Code do site" crossorigin="anonymous" />
+          <div class="lq-btn-row" style="justify-content:center;flex-wrap:wrap;">
             <button type="button" id="btnCopyLiveUrl" class="close-preview-btn">Copiar Link</button>
-            <a id="lqQrDownload" class="publish-btn" href="#" target="_blank" rel="noopener">Salvar QR Code (PNG)</a>
+            <a id="lqQrDownload" class="util-btn" href="#" target="_blank" rel="noopener">QR Simples</a>
+            <button type="button" id="btnTableSignPng" class="publish-btn">🖨️ Baixar Placa de Mesa (PNG)</button>
           </div>
         </div>
       </div>

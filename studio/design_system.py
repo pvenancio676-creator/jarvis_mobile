@@ -320,8 +320,14 @@ def resolve_theme(theme_input: Dict[str, Any], art_style: str = "food_vibrante")
     border_strong = "rgba(255, 255, 255, 0.22)" if mode == "dark" else "rgba(15, 23, 42, 0.18)"
     shadow = "0 18px 46px rgba(0, 0, 0, 0.42)" if mode == "dark" else "0 14px 36px rgba(15, 23, 42, 0.08)"
 
+    design_engine = str(t.get("design_engine") or "default").strip().lower()
+    if design_engine not in ("default", "neobrutalism", "glass3d", "editorial_luxo", "cyber_hud"):
+        design_engine = "default"
+
     return {
         "art_style": art_style,
+        "design_engine": design_engine,
+        "theme_toggle": bool(t.get("theme_toggle", True)),
         "mode": mode,
         "primary": primary,
         "primary_rgb": f"{pr}, {pg}, {pb}",
@@ -679,5 +685,134 @@ h1, h2, h3, h4 {{
     padding: 11px 16px;
     font-size: 13.5px;
   }}
+  .s-card {{
+    padding: 16px;
+  }}
 }}
+
+/* === Visitor Light / Dark Theme Override === */
+:root[data-user-theme="light"] {{
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --text: #0f172a;
+  --muted: #475569;
+  --border: rgba(15, 23, 42, 0.11);
+  --border-strong: rgba(15, 23, 42, 0.22);
+  --shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+}}
+:root[data-user-theme="dark"] {{
+  --bg: #090b10;
+  --surface: #131620;
+  --surface-2: #1c2130;
+  --text: #f8fafc;
+  --muted: #a1a1aa;
+  --border: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --shadow: 0 18px 46px rgba(0, 0, 0, 0.45);
+}}
+
+/* === 4 Personalidades Geométricas (Fase 5) === */
+body.engine-neobrutalism .s-card,
+body.engine-neobrutalism .m-card-ifood,
+body.engine-neobrutalism .m-card-visual {{
+  border: 2.5px solid var(--text) !important;
+  border-radius: 10px !important;
+  box-shadow: 5px 5px 0 var(--primary) !important;
+}}
+body.engine-neobrutalism .btn-primary {{
+  border: 2.5px solid var(--text) !important;
+  border-radius: 10px !important;
+  box-shadow: 4px 4px 0 var(--text) !important;
+}}
+body.engine-neobrutalism .btn-primary:hover {{
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--text) !important;
+}}
+
+body.engine-glass3d .s-card,
+body.engine-glass3d .m-card-ifood,
+body.engine-glass3d .m-card-visual {{
+  background: color-mix(in srgb, var(--surface) 64%, transparent) !important;
+  backdrop-filter: blur(22px) saturate(145%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: 24px !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+}}
+
+body.engine-editorial_luxo .s-card,
+body.engine-editorial_luxo .m-card-ifood,
+body.engine-editorial_luxo .m-card-visual {{
+  border-radius: 4px !important;
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border)) !important;
+  box-shadow: none !important;
+}}
+body.engine-editorial_luxo .btn {{
+  border-radius: 4px !important;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  font-size: 12.5px;
+}}
+
+body.engine-cyber_hud .s-card,
+body.engine-cyber_hud .m-card-ifood,
+body.engine-cyber_hud .m-card-visual {{
+  border-radius: 4px 16px 4px 16px !important;
+  border: 1px solid rgba(var(--primary-rgb), 0.45) !important;
+  box-shadow: 0 0 22px rgba(var(--primary-rgb), 0.14), inset 0 0 16px rgba(var(--primary-rgb), 0.06) !important;
+}}
+body.engine-cyber_hud .btn-primary {{
+  border-radius: 4px 14px 4px 14px !important;
+  box-shadow: 0 0 20px rgba(var(--primary-rgb), 0.45) !important;
+}}
+
+.studio-theme-fab {{
+  position: fixed;
+  left: 14px;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 54;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 17px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  opacity: 0.86;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}}
+.studio-theme-fab:hover {{ opacity: 1; transform: scale(1.08); }}
+@media print {{ .studio-theme-fab, .float-wa-btn, .floating-cart-bar, .studio-nav, .studio-bg-layer {{ display: none !important; }} }}
 """
+
+
+def render_theme_toggle(theme: Dict[str, Any]) -> Tuple[str, str]:
+    if not theme.get("theme_toggle", True):
+        return "", ""
+    init_mode = theme.get("mode", "dark")
+    icon = "☀️" if init_mode == "dark" else "🌙"
+    t_html = f'<button type="button" class="studio-theme-fab" id="studioThemeFab" title="Alternar modo claro/escuro" aria-label="Alternar tema">{icon}</button>'
+    t_js = f"""
+(function initVisitorThemeToggle() {{
+  const btn = document.getElementById("studioThemeFab");
+  if (!btn) return;
+  const root = document.documentElement;
+  let cur = localStorage.getItem("studio_theme_" + location.pathname) || "{init_mode}";
+  const apply = (m) => {{
+    root.setAttribute("data-user-theme", m);
+    btn.textContent = m === "dark" ? "☀️" : "🌙";
+  }};
+  if (localStorage.getItem("studio_theme_" + location.pathname)) apply(cur);
+  btn.addEventListener("click", () => {{
+    cur = cur === "dark" ? "light" : "dark";
+    localStorage.setItem("studio_theme_" + location.pathname, cur);
+    apply(cur);
+  }});
+}})();
+"""
+    return t_html, t_js
+

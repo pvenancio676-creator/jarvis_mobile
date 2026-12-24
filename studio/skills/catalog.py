@@ -103,6 +103,62 @@ ARCHITECTURE_SKILLS: Dict[str, Dict[str, Any]] = {
         "default_sections": ["hero_editorial", "proposal_block", "trust_badges", "faq_accordion"],
         "keywords": ["proposta", "orçamento", "orcamento", "comercial"],
     },
+    "monte_seu": {
+        "name": "Monte o Seu (Passo-a-Passo)",
+        "type": "cardapio",
+        "nav_style": "nav_store",
+        "hero": "hero_store_cover",
+        "default_sections": ["hero_store_cover", "build_your_own", "menu_pro", "google_reviews", "location_hours"],
+        "keywords": ["monte o seu", "monte seu", "montar açaí", "montar acai", "montar poke", "montar marmita", "montar pizza", "customizar pedido"],
+    },
+    "catalogo_comparador": {
+        "name": "Catálogo Pro com Filtros & Comparador",
+        "type": "catalogo",
+        "nav_style": "nav_store",
+        "hero": "hero_split",
+        "default_sections": ["hero_split", "catalog_filter_compare", "live_calculator", "testimonials", "location_hours"],
+        "keywords": ["comparador", "comparar", "filtro de preço", "imóveis", "imoveis", "veículos", "veiculos", "carros", "concessionária", "celulares", "catálogo avançado"],
+    },
+    "quiz_funil": {
+        "name": "Quiz Interativo / Funil de Diagnóstico",
+        "type": "landing",
+        "nav_style": "nav_minimal",
+        "hero": "hero_centered",
+        "default_sections": ["hero_centered", "interactive_quiz", "testimonials", "faq_accordion", "cta_banner"],
+        "keywords": ["quiz", "diagnóstico", "diagnostico", "funil", "questionário", "questionario", "teste interativo"],
+    },
+    "simulador_calc": {
+        "name": "Simulador / Calculadora em Tempo Real",
+        "type": "landing",
+        "nav_style": "nav_minimal",
+        "hero": "hero_split",
+        "default_sections": ["hero_split", "live_calculator", "services_grid", "testimonials", "location_hours"],
+        "keywords": ["calculadora", "simulador", "simular", "calcular", "metro quadrado", "m2", "parcelas", "financiamento", "energia solar", "calorias", "imc"],
+    },
+    "blog_portal": {
+        "name": "Blog / Portal Editorial & Artigos",
+        "type": "institucional",
+        "nav_style": "nav_glass",
+        "hero": "hero_editorial",
+        "default_sections": ["hero_editorial", "blog_articles", "timeline_story", "cta_banner", "location_hours"],
+        "keywords": ["blog", "artigos", "notícias", "noticias", "portal", "revista", "conteúdo", "conteudo"],
+    },
+    "recibo_orcamento": {
+        "name": "Gerador de Recibo & Orçamento PDF",
+        "type": "sistema",
+        "nav_style": "nav_minimal",
+        "hero": "hero_editorial",
+        "default_sections": ["hero_editorial", "receipt_builder"],
+        "keywords": ["recibo", "gerador de orçamento", "gerador de orcamento", "ordem de serviço", "os", "nota de serviço", "comprovante pdf"],
+    },
+    "area_vip": {
+        "name": "Área VIP / Catálogo Atacado com Senha",
+        "type": "catalogo",
+        "nav_style": "nav_store",
+        "hero": "hero_store_cover",
+        "default_sections": ["hero_store_cover", "menu_pro", "location_hours"],
+        "keywords": ["área vip", "area vip", "atacado", "com senha", "protegido por senha", "tabela secreta", "pin", "exclusivo"],
+    },
 }
 
 ART_SKILLS: Dict[str, List[str]] = {
@@ -602,6 +658,10 @@ def hydrate_blueprint(raw_args: Dict[str, Any], prompt_hint: str = "") -> Dict[s
         theme["background_fx"] = raw_args["background_fx"]
     if raw_args.get("animation"):
         theme["animation"] = raw_args["animation"]
+    if raw_args.get("design_engine"):
+        theme["design_engine"] = raw_args["design_engine"]
+    if raw_args.get("theme_toggle") is not None:
+        theme["theme_toggle"] = bool(raw_args["theme_toggle"])
     if raw_args.get("sound_fx") is not None:
         theme["sound_fx"] = bool(raw_args["sound_fx"])
     elif "micro_sons_cobra" in interactions:
@@ -644,6 +704,9 @@ def hydrate_blueprint(raw_args: Dict[str, Any], prompt_hint: str = "") -> Dict[s
             menu_layout=menu_layout,
         )
 
+    # Se for area_vip sem pin definido, define PIN padrão 1234
+    pin_code = str(raw_args.get("pin_code") or ("1234" if arch_key == "area_vip" else "")).strip()
+
     return {
         "name": name,
         "type": arch["type"],
@@ -654,6 +717,12 @@ def hydrate_blueprint(raw_args: Dict[str, Any], prompt_hint: str = "") -> Dict[s
         "tagline": tagline,
         "description": description,
         "whatsapp": whatsapp,
+        "pix_key": str(raw_args.get("pix_key") or "").strip(),
+        "open_hours": str(raw_args.get("open_hours") or raw_args.get("hours") or "").strip(),
+        "neighborhood_fees": raw_args.get("neighborhood_fees") if isinstance(raw_args.get("neighborhood_fees"), list) else [],
+        "loyalty_goal": int(raw_args.get("loyalty_goal") or 0),
+        "pin_code": pin_code,
+        "multi_tab": bool(raw_args.get("multi_tab", False)),
         "theme": theme,
         "navigation": {
             "enabled": arch["nav_style"] != "none",
@@ -705,7 +774,7 @@ def _build_default_sections(
             {
                 "block": "event_invite",
                 "data": {
-                    "title": str(raw_args.get("invite_title") or f"Você é nosso convidado especial!"),
+                    "title": str(raw_args.get("invite_title") or "Você é nosso convidado especial!"),
                     "event_date": str(raw_args.get("event_date") or ""),
                     "date_display": str(raw_args.get("date_display") or raw_args.get("hours") or "Sábado • 19h30"),
                     "location": str(raw_args.get("location") or raw_args.get("address") or "Local do Evento"),
@@ -713,6 +782,7 @@ def _build_default_sections(
                     "gift_info": str(raw_args.get("gift_info") or "Sua presença é o nosso maior presente!"),
                 },
             },
+            {"block": "event_gifts_pix", "data": {"pix_key": str(raw_args.get("pix_key") or "")}},
         ]
 
     if arch_key == "proposta_comercial":
@@ -737,18 +807,24 @@ def _build_default_sections(
         secs = [{"block": hero_block, "data": hero_data}]
         if raw_args.get("coupon_code") or arch_key == "catalogo_loja":
             secs.append({"block": "countdown_offer", "data": {"coupon_code": str(raw_args.get("coupon_code") or "PRIMEIRA10")}})
+        menu_data = {
+            "layout": menu_layout,
+            "title": "Nosso Catálogo" if arch_key == "catalogo_loja" else "Cardápio Digital",
+            "delivery_fee": float(raw_args.get("delivery_fee", 6.0 if arch_key == "cardapio_delivery" else 0.0)),
+            "min_order": float(raw_args.get("min_order", 0.0)),
+            "eta": str(raw_args.get("eta") or ("Envio rápido" if arch_key == "catalogo_loja" else "30–45 min")),
+            "items": items or NICHE_SKILLS["hamburgueria"]["items"],
+        }
+        if raw_args.get("pix_key"):
+            menu_data["pix_key"] = str(raw_args.get("pix_key"))
+        if raw_args.get("open_hours"):
+            menu_data["open_hours"] = str(raw_args.get("open_hours"))
+        if isinstance(raw_args.get("neighborhood_fees"), list) and raw_args.get("neighborhood_fees"):
+            menu_data["neighborhood_fees"] = raw_args.get("neighborhood_fees")
+        if raw_args.get("loyalty_goal"):
+            menu_data["loyalty_goal"] = int(raw_args.get("loyalty_goal"))
         secs.extend([
-            {
-                "block": "menu_pro",
-                "data": {
-                    "layout": menu_layout,
-                    "title": "Nosso Catálogo" if arch_key == "catalogo_loja" else "Cardápio Digital",
-                    "delivery_fee": float(raw_args.get("delivery_fee", 6.0 if arch_key == "cardapio_delivery" else 0.0)),
-                    "min_order": float(raw_args.get("min_order", 0.0)),
-                    "eta": str(raw_args.get("eta") or ("Envio rápido" if arch_key == "catalogo_loja" else "30–45 min")),
-                    "items": items or NICHE_SKILLS["hamburgueria"]["items"],
-                },
-            },
+            {"block": "menu_pro", "data": menu_data},
             {"block": "google_reviews", "data": {"score": "4.9", "total": "320+ clientes satisfeitos"}},
             {"block": "testimonials", "data": {"items": testimonials}},
             {"block": "location_hours", "data": {"address": hero_data["address"]}},
@@ -762,6 +838,64 @@ def _build_default_sections(
             {"block": "charts_section", "data": {"title": "Performance & Origem"}},
             {"block": "data_table", "data": {"title": "Últimos Lançamentos"}},
             {"block": "activity_feed", "data": {"title": "Feed de Operações"}},
+        ]
+
+    if arch_key == "monte_seu":
+        return [
+            {"block": hero_block, "data": {**hero_data, "cta_primary": "Montar Agora"}},
+            {"block": "build_your_own", "data": {"steps": raw_args.get("steps")}},
+            {"block": "menu_pro", "data": {"title": "Prontos & Bebidas", "layout": menu_layout, "items": items or NICHE_SKILLS["acai_sorveteria"]["items"]}},
+            {"block": "google_reviews", "data": {"score": "4.9", "total": "280+ pedidos avaliados"}},
+            {"block": "location_hours", "data": {"address": hero_data["address"]}},
+        ]
+
+    if arch_key == "catalogo_comparador":
+        return [
+            {"block": hero_block, "data": {**hero_data, "cta_primary": "Explorar Opções", "cta_primary_href": "#catalogo-avancado"}},
+            {"block": "catalog_filter_compare", "data": {"items": raw_args.get("compare_items")}},
+            {"block": "live_calculator", "data": {"calc_mode": "installments", "title": "Simule as Parcelas"}},
+            {"block": "testimonials", "data": {"items": testimonials}},
+            {"block": "location_hours", "data": {"address": hero_data["address"]}},
+        ]
+
+    if arch_key == "quiz_funil":
+        return [
+            {"block": hero_block, "data": {**hero_data, "cta_primary": "Começar Diagnóstico", "cta_primary_href": "#quiz"}},
+            {"block": "interactive_quiz", "data": {"questions": raw_args.get("questions")}},
+            {"block": "testimonials", "data": {"items": testimonials}},
+            {"block": "faq_accordion", "data": {"items": faqs}},
+            {"block": "cta_banner", "data": {"title": f"Pronto para começar com {name}?"}},
+        ]
+
+    if arch_key == "simulador_calc":
+        return [
+            {"block": hero_block, "data": {**hero_data, "cta_primary": "Simular Agora", "cta_primary_href": "#simulador"}},
+            {"block": "live_calculator", "data": {"calc_mode": raw_args.get("calc_mode") or "area"}},
+            {"block": "services_grid", "data": {"items": services}},
+            {"block": "testimonials", "data": {"items": testimonials}},
+            {"block": "location_hours", "data": {"address": hero_data["address"]}},
+        ]
+
+    if arch_key == "blog_portal":
+        return [
+            {"block": hero_block, "data": {**hero_data, "cta_primary": "Ler Artigos", "cta_primary_href": "#blog"}},
+            {"block": "blog_articles", "data": {"posts": raw_args.get("posts")}},
+            {"block": "timeline_story", "data": {}},
+            {"block": "cta_banner", "data": {"title": f"Fale direto com {name}"}},
+            {"block": "location_hours", "data": {"address": hero_data["address"]}},
+        ]
+
+    if arch_key == "recibo_orcamento":
+        return [
+            {"block": hero_block, "data": {**hero_data, "cta_primary": "Preencher Documento", "cta_primary_href": "#recibo"}},
+            {"block": "receipt_builder", "data": {"doc_title": raw_args.get("doc_title") or "Orçamento / Recibo Oficial"}},
+        ]
+
+    if arch_key == "area_vip":
+        return [
+            {"block": hero_block, "data": {**hero_data, "cta_primary": "Ver Catálogo VIP"}},
+            {"block": "menu_pro", "data": {"title": "Tabela Exclusiva VIP / Atacado", "layout": "grade_visual", "items": items or NICHE_SKILLS["moda_varejo"]["items"]}},
+            {"block": "location_hours", "data": {"address": hero_data["address"]}},
         ]
 
     if arch_key == "biolink_pro":
@@ -778,6 +912,7 @@ def _build_default_sections(
         return [
             {"block": "hero_biolink", "data": hero_data},
             {"block": "biolink_links", "data": {"links": links}},
+            {"block": "biolink_media", "data": {"pix_key": raw_args.get("pix_key") or ""}},
         ]
 
     if arch_key == "portfolio_criativo":
@@ -789,8 +924,8 @@ def _build_default_sections(
         return [
             {"block": hero_block, "data": hero_data},
             {"block": "logo_marquee", "data": {}},
-            {"block": "gallery_portfolio", "data": {"items": gallery}},
-            {"block": "about_story", "data": {"story": tagline}},
+            {"block": "gallery_lightbox_video", "data": {"items": gallery, "video_url": raw_args.get("video_url") or ""}},
+            {"block": "timeline_story", "data": {}},
             {"block": "testimonials", "data": {"items": testimonials}},
             {"block": "cta_banner", "data": {"title": f"Vamos criar seu próximo projeto com {name}?"}},
         ]
@@ -853,7 +988,7 @@ def _build_default_sections(
     if plans:
         secs.append({"block": "pricing_table", "data": {"plans": plans}})
     secs.extend([
-        {"block": "booking_whatsapp", "data": {"services": [s.get("name", "Atendimento") for s in services if isinstance(s, dict)]}},
+        {"block": "booking_pro", "data": {"services": [s.get("name", "Atendimento") for s in services if isinstance(s, dict)]}},
         {"block": "testimonials", "data": {"items": testimonials}},
         {"block": "faq_accordion", "data": {"items": faqs}},
         {"block": "location_hours", "data": {"address": hero_data["address"]}},
@@ -862,7 +997,7 @@ def _build_default_sections(
 
 
 def get_catalog_summary() -> Dict[str, Any]:
-    """Resumo enxuto do catálogo do Studio para API e contexto do Qwen 3B."""
+    """Resumo enxuto do catálogo do Studio para API e contexto do Qwen."""
     from studio.blocks import ALL_BLOCKS
     from studio.design_system import ART_PRESETS, FONT_PAIRS
     from studio.effects import AVAILABLE_ANIMATIONS, AVAILABLE_BACKGROUNDS
@@ -871,6 +1006,7 @@ def get_catalog_summary() -> Dict[str, Any]:
         "architectures": list(ARCHITECTURE_SKILLS.keys()),
         "niches": list(NICHE_SKILLS.keys()),
         "art_styles": list(ART_PRESETS.keys()),
+        "design_engines": ["default", "neobrutalism", "glass3d", "editorial_luxo", "cyber_hud"],
         "interactions": list(INTERACTION_SKILLS.keys()),
         "backgrounds": list(AVAILABLE_BACKGROUNDS),
         "animations": list(AVAILABLE_ANIMATIONS),

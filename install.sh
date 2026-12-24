@@ -26,7 +26,7 @@ fi
 echo -e "${CYAN}"
 echo "=================================================="
 echo "        J.A.R.V.I.S. MOBILE - INSTALADOR          "
-echo "     Qwen 3.5 2B Turbo + Super Studio v2 + CRM    "
+echo "    Fase 5: Super Studio Neural + Qwen 3.5 2B     "
 echo "=================================================="
 echo -e "${NC}"
 
@@ -48,12 +48,13 @@ else
   echo -e "${CYAN}[1/5] Ambiente Linux detectado (fora do Termux)...${NC}"
 fi
 
-# 2. Pacotes base + Tesseract OCR PT-BR
-echo -e "${CYAN}[2/5] Atualizando sistema e instalando dependências base + OCR...${NC}"
+# 2. Pacotes base + Tesseract OCR PT-BR + Poppler PDF
+echo -e "${CYAN}[2/5] Atualizando sistema e instalando dependências base + OCR/PDF...${NC}"
 if [ "$IS_TERMUX" = true ]; then
   pkg update -y
   DEBIAN_FRONTEND=noninteractive pkg upgrade -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold"
   pkg install -y git gh python curl wget tesseract
+  pkg install -y poppler || true
   mkdir -p "${PREFIX}/share/tessdata"
   if [ ! -f "${PREFIX}/share/tessdata/por.traineddata" ]; then
     echo -e "${CYAN}>> Baixando idioma Português (PT-BR) para leitura de prints...${NC}"

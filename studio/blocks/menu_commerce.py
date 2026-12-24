@@ -135,6 +135,11 @@ def render_menu_pro(
     ]
     coupons = data.get("coupons") if isinstance(data.get("coupons"), list) and data.get("coupons") else default_coupons
 
+    pix_key = str(data.get("pix_key") or blueprint.get("pix_key") or "").strip()
+    open_hours = data.get("open_hours") or blueprint.get("open_hours") or None
+    neighborhood_fees = data.get("neighborhood_fees") or blueprint.get("neighborhood_fees") or []
+    loyalty_goal = int(data.get("loyalty_goal") or blueprint.get("loyalty_goal") or 0)
+
     # Config JSON seguro para o motor JS client-side
     config_json = json.dumps({
         "storeName": str(blueprint.get("name") or "Loja"),
@@ -144,6 +149,10 @@ def render_menu_pro(
         "deliveryFee": delivery_fee,
         "minOrder": min_order,
         "halfRule": str(data.get("half_rule") or "max"),
+        "pixKey": pix_key,
+        "openHours": open_hours,
+        "neighborhoodFees": neighborhood_fees if isinstance(neighborhood_fees, list) else [],
+        "loyaltyGoal": loyalty_goal,
         "coupons": coupons,
         "categories": categories_order,
         "subcatsByCat": subcats_by_cat,
@@ -151,12 +160,13 @@ def render_menu_pro(
     }, ensure_ascii=False).replace("</", "<\\/")
 
     status_pill = (
-        '<span class="tag-pill green">● Aberto agora</span>'
+        '<span class="tag-pill green" id="storeLiveStatusPill">● Aberto agora</span>'
         if store_open
-        else '<span class="tag-pill hot">● Fechado no momento</span>'
+        else '<span class="tag-pill hot" id="storeLiveStatusPill">● Fechado no momento</span>'
     )
     fee_label = "Entrega Grátis" if delivery_fee <= 0 else f"Entrega R$ {delivery_fee:.2f}".replace(".", ",")
     min_label = f" • Mín. R$ {min_order:.2f}".replace(".", ",") if min_order > 0 else ""
+    loyalty_html = '<div id="menuLoyaltyCard" class="s-card loyalty-strip" hidden></div>' if loyalty_goal > 0 else ""
 
     menu_html = f"""
 <section class="section menu-pro-section" id="cardapio" data-layout="{layout}">
@@ -171,6 +181,7 @@ def render_menu_pro(
         <span class="meta-chip">🛵 {fee_label}{min_label}</span>
       </div>
     </div>
+    {loyalty_html}
 
     <!-- Barra de Busca & Filtros Rápidos -->
     <div class="menu-controls" data-reveal>
@@ -299,6 +310,7 @@ def render_menu_pro(
           <div class="checkout-fields">
             <input type="text" id="chkName" placeholder="Seu nome" />
             <div id="chkAddressWrap">
+              <select id="chkNeighborhood" hidden></select>
               <input type="text" id="chkAddress" placeholder="Endereço completo (Rua, nº, bairro, complemento)" />
             </div>
             <select id="chkPayment">
@@ -307,6 +319,12 @@ def render_menu_pro(
               <option value="Dinheiro">Pagamento: Dinheiro</option>
             </select>
             <input type="text" id="chkChange" placeholder="Troco para quanto? (ex: R$ 100)" hidden />
+            <div id="chkPixBox" class="pix-checkout-box" hidden>
+              <div class="pix-head"><strong>⚡ Pix Copia-e-Cola</strong><span class="tag-pill green">Automático</span></div>
+              <img id="chkPixQr" class="pix-qr-img" alt="QR Code Pix" />
+              <code id="chkPixPayload" class="pix-code-txt"></code>
+              <button type="button" id="btnCopyPixCode" class="btn btn-outline btn-sm full-w">📋 Copiar Código Pix</button>
+            </div>
           </div>
 
           <div class="cart-summary-lines">
@@ -1288,7 +1306,124 @@ def render_menu_pro(
   const closeCart = () => { cartBg.classList.remove("open"); cartBg.setAttribute("aria-hidden", "true"); };
   document.getElementById("cartCloseBtn").addEventListener("click", closeCart);
   cartBg.addEventListener("click", (e) => { if (e.target === cartBg) closeCart(); });
-  chkPayment.addEventListener("change", () => { chkChange.hidden = chkPayment.value !== "Dinheiro"; });
+  const chkNeighborhood = document.getElementById("chkNeighborhood");
+  const chkPixBox = document.getElementById("chkPixBox");
+  const chkPixQr = document.getElementById("chkPixQr");
+  const chkPixPayload = document.getElementById("chkPixPayload");
+  const btnCopyPixCode = document.getElementById("btnCopyPixCode");
+
+  // 1. Horário Inteligente (Aberto / Fechado automático pelo relógio do aparelho)
+  (function syncOpenHours() {
+    const pill = document.getElementById("storeLiveStatusPill");
+    if (!pill || !CFG.openHours) return;
+    let startMin = null, endMin = null;
+    if (typeof CFG.openHours === "string") {
+      const m = CFG.openHours.match(/(\\d{1,2})(?::(\\d{2}))?\\s*[-aàás]+\\s*(\\d{1,2})(?::(\\d{2}))?/i);
+      if (m) {
+        startMin = Number(m[1]) * 60 + Number(m[2] || 0);
+        endMin = Number(m[3]) * 60 + Number(m[4] || 0);
+      }
+    } else if (typeof CFG.openHours === "object") {
+      startMin = Number(CFG.openHours.open || 9) * 60;
+      endMin = Number(CFG.openHours.close || 22) * 60;
+    }
+    if (startMin === null || endMin === null) return;
+    const now = new Date();
+    const curMin = now.getHours() * 60 + now.getMinutes();
+    const isOpen = endMin >= startMin ? (curMin >= startMin && curMin <= endMin) : (curMin >= startMin || curMin <= endMin);
+    pill.className = isOpen ? "tag-pill green" : "tag-pill hot";
+    pill.textContent = isOpen ? "● Aberto agora" : "● Fechado no momento";
+  })();
+
+  // 2. Cartão Fidelidade Digital (salvo no navegador do cliente)
+  const loyaltyKey = "studio_loyalty_" + location.pathname;
+  function renderLoyaltyCard() {
+    const box = document.getElementById("menuLoyaltyCard");
+    if (!box || !CFG.loyaltyGoal || CFG.loyaltyGoal <= 0) return;
+    const count = Math.min(CFG.loyaltyGoal, parseInt(localStorage.getItem(loyaltyKey) || "0", 10) || 0);
+    box.hidden = false;
+    const dots = Array.from({ length: CFG.loyaltyGoal }, (_, i) =>
+      `<span class="loy-stamp ${i < count ? "filled" : ""}">${i < count ? "★" : i + 1}</span>`
+    ).join("");
+    const msg = count >= CFG.loyaltyGoal
+      ? "🎉 Parabéns! Você completou o cartão — avise no WhatsApp para resgatar seu prêmio!"
+      : `Faltam ${CFG.loyaltyGoal - count} pedido(s) para ganhar 1 brinde especial!`;
+    box.innerHTML = `<div class="loy-top"><strong>🎁 Cartão Fidelidade (${count}/${CFG.loyaltyGoal})</strong><small>${msg}</small></div><div class="loy-dots">${dots}</div>`;
+  }
+  renderLoyaltyCard();
+
+  // 3. Taxa de Entrega por Bairro
+  if (chkNeighborhood && Array.isArray(CFG.neighborhoodFees) && CFG.neighborhoodFees.length) {
+    chkNeighborhood.hidden = false;
+    chkNeighborhood.innerHTML =
+      `<option value="">Selecione seu bairro (taxa padrão)</option>` +
+      CFG.neighborhoodFees.map((b, idx) => `<option value="${idx}">${esc(b.name)} (+ ${fmt(Number(b.fee || 0))})</option>`).join("");
+    chkNeighborhood.addEventListener("change", () => updateCartUI());
+  }
+
+  // 4. Gerador Pix Copia-e-Cola (EMV BR Code com CRC16-CCITT real)
+  function buildPixPayload(key, name, amount) {
+    const tlv = (id, val) => id + String(val.length).padStart(2, "0") + val;
+    const cleanName = String(name || "LOJA").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9 ]/g, "").slice(0, 25).toUpperCase() || "LOJA";
+    const gui = tlv("00", "br.gov.bcb.pix") + tlv("01", String(key).trim());
+    let payload = tlv("00", "01") + tlv("26", gui) + tlv("52", "0000") + tlv("53", "986");
+    if (amount > 0) payload += tlv("54", Number(amount).toFixed(2));
+    payload += tlv("58", "BR") + tlv("59", cleanName) + tlv("60", "BRASIL") + tlv("62", tlv("05", "PEDIDO")) + "6304";
+    let crc = 0xFFFF;
+    for (let i = 0; i < payload.length; i++) {
+      crc ^= payload.charCodeAt(i) << 8;
+      for (let j = 0; j < 8; j++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
+    }
+    return payload + (crc & 0xFFFF).toString(16).toUpperCase().padStart(4, "0");
+  }
+
+  function syncPixUI() {
+    if (!chkPixBox) return;
+    const { total } = calcTotals();
+    if (chkPayment.value === "Pix" && CFG.pixKey && total > 0) {
+      const code = buildPixPayload(CFG.pixKey, CFG.storeName, total);
+      chkPixBox.hidden = false;
+      chkPixPayload.textContent = code;
+      chkPixQr.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=${encodeURIComponent(code)}`;
+    } else {
+      chkPixBox.hidden = true;
+    }
+  }
+
+  if (btnCopyPixCode) {
+    btnCopyPixCode.addEventListener("click", async () => {
+      const code = chkPixPayload.textContent || "";
+      if (!code) return;
+      try { await navigator.clipboard.writeText(code); } catch (e) {}
+      if (window.studioToast) window.studioToast("⚡ Código Pix copiado!");
+    });
+  }
+
+  const origCalcTotals = calcTotals;
+  calcTotals = function() {
+    const base = origCalcTotals();
+    if (deliveryMode === "delivery" && chkNeighborhood && !chkNeighborhood.hidden && chkNeighborhood.value !== "") {
+      const nb = CFG.neighborhoodFees[Number(chkNeighborhood.value)];
+      if (nb) {
+        let fee = Number(nb.fee || 0);
+        if (appliedCoupon && appliedCoupon.type === "free_shipping") fee = 0;
+        const total = Math.max(0, base.subtotal - base.discount) + (cart.length > 0 ? fee : 0);
+        return { subtotal: base.subtotal, discount: base.discount, fee, total };
+      }
+    }
+    return base;
+  };
+
+  const origUpdateCartUI = updateCartUI;
+  updateCartUI = function() {
+    origUpdateCartUI();
+    syncPixUI();
+  };
+
+  chkPayment.addEventListener("change", () => {
+    chkChange.hidden = chkPayment.value !== "Dinheiro";
+    syncPixUI();
+  });
 
   document.getElementById("btnFinishWhatsapp").addEventListener("click", () => {
     if (!cart.length) return;
@@ -1299,8 +1434,16 @@ def render_menu_pro(
     }
     const customer = document.getElementById("chkName").value.trim();
     const address = document.getElementById("chkAddress").value.trim();
+    const nbName = chkNeighborhood && !chkNeighborhood.hidden && chkNeighborhood.value !== "" && CFG.neighborhoodFees[Number(chkNeighborhood.value)]
+      ? CFG.neighborhoodFees[Number(chkNeighborhood.value)].name : "";
     const payment = chkPayment.value;
     const change = chkChange.value.trim();
+
+    if (CFG.loyaltyGoal > 0) {
+      const prev = parseInt(localStorage.getItem(loyaltyKey) || "0", 10) || 0;
+      localStorage.setItem(loyaltyKey, String(prev >= CFG.loyaltyGoal ? 1 : prev + 1));
+      renderLoyaltyCard();
+    }
 
     const lines = [
       `Olá *${CFG.storeName}*! Gostaria de fazer um pedido:`,
@@ -1312,7 +1455,7 @@ def render_menu_pro(
       "",
       `Subtotal: ${fmt(subtotal)}`,
       appliedCoupon ? `Cupom (${appliedCoupon.code}): ${discount > 0 ? "- " + fmt(discount) : "Entrega Grátis"}` : "",
-      deliveryMode === "delivery" ? `Entrega: ${fee > 0 ? fmt(fee) : "Grátis"}` : "Retirada no local",
+      deliveryMode === "delivery" ? `Entrega${nbName ? " (" + nbName + ")" : ""}: ${fee > 0 ? fmt(fee) : "Grátis"}` : "Retirada no local",
       `*Total: ${fmt(total)}*`,
       `Pagamento: ${payment}${payment === "Dinheiro" && change ? " (Troco p/ " + change + ")" : ""}`,
       customer ? `Cliente: ${customer}` : "",
@@ -1329,5 +1472,17 @@ def render_menu_pro(
   renderCategories();
   renderItems();
 })();
+"""
+    menu_css += """
+.loyalty-strip { margin-bottom: 18px; display: flex; flex-direction: column; gap: 10px; }
+.loy-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; font-size: 13.5px; }
+.loy-top small { color: var(--muted); font-size: 12px; }
+.loy-dots { display: flex; flex-wrap: wrap; gap: 7px; }
+.loy-stamp { width: 30px; height: 30px; border-radius: 50%; border: 1.5px dashed var(--border-strong); display: grid; place-items: center; font-size: 11.5px; font-weight: 800; color: var(--muted); }
+.loy-stamp.filled { background: var(--primary); color: var(--on-primary); border-style: solid; border-color: var(--primary); }
+.pix-checkout-box { margin-top: 8px; padding: 12px; border-radius: 14px; border: 1px solid rgba(16,185,129,0.4); background: rgba(16,185,129,0.08); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pix-head { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.pix-qr-img { width: 150px; height: 150px; border-radius: 12px; background: #fff; padding: 6px; }
+.pix-code-txt { width: 100%; font-size: 10.5px; word-break: break-all; background: var(--bg); padding: 7px; border-radius: 8px; max-height: 54px; overflow: hidden; color: var(--muted); }
 """
     return menu_html, menu_css, menu_js

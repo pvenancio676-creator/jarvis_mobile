@@ -68,6 +68,7 @@
   const lqQrImg = document.getElementById("lqQrImg");
   const lqQrDownload = document.getElementById("lqQrDownload");
   const btnCopyLiveUrl = document.getElementById("btnCopyLiveUrl");
+  const btnTableSignPng = document.getElementById("btnTableSignPng");
 
   // Memory & CRM Modal
   const memoryDrawer = document.getElementById("memoryDrawer");
@@ -821,11 +822,148 @@
     }
   }
 
+  async function downloadTableSignPng() {
+    const slug = projectSelect.value;
+    if (!slug || !currentLiveUrl) return;
+    const origText = btnTableSignPng ? btnTableSignPng.textContent : "";
+    if (btnTableSignPng) {
+      btnTableSignPng.disabled = true;
+      btnTableSignPng.textContent = "Gerando arte...";
+    }
+    try {
+      let brandName = lqProjectTitle.textContent || slug;
+      let tagline = "Aponte a câmera do celular e acesse agora!";
+      let bgCol = "#090d16";
+      let primaryCol = "#38bdf8";
+      let secondaryCol = "#6366f1";
+      let textCol = "#f8fafc";
+      try {
+        const mRes = await fetch(`/api/projects/${encodeURIComponent(slug)}/meta`);
+        if (mRes.ok) {
+          const mData = await mRes.json();
+          const meta = mData.meta || {};
+          const theme = meta.theme || {};
+          brandName = meta.name || brandName;
+          if (meta.tagline) tagline = meta.tagline;
+          if (theme.bg_color) bgCol = theme.bg_color;
+          if (theme.primary_color) primaryCol = theme.primary_color;
+          if (theme.secondary_color) secondaryCol = theme.secondary_color;
+          if (theme.mode === "light") textCol = "#0f172a";
+        }
+      } catch {}
+
+      const canvas = document.createElement("canvas");
+      canvas.width = 1080;
+      canvas.height = 1520;
+      const ctx = canvas.getContext("2d");
+
+      // Fundo com gradiente suave da marca
+      ctx.fillStyle = bgCol;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const grad = ctx.createRadialGradient(540, 260, 40, 540, 260, 720);
+      grad.addColorStop(0, primaryCol + "44");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Moldura elegante
+      ctx.strokeStyle = primaryCol;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(48, 48, canvas.width - 96, canvas.height - 96);
+
+      // Faixa superior
+      ctx.fillStyle = primaryCol;
+      ctx.fillRect(290, 120, 500, 62);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 28px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("CARDÁPIO & ACESSO DIGITAL", 540, 161);
+
+      // Nome da marca (quebra automática se longo)
+      ctx.fillStyle = textCol;
+      ctx.font = "900 66px system-ui, -apple-system, sans-serif";
+      const words = brandName.split(" ");
+      let line1 = "";
+      let line2 = "";
+      for (const w of words) {
+        if ((line1 + " " + w).trim().length <= 18) line1 = (line1 + " " + w).trim();
+        else line2 = (line2 + " " + w).trim();
+      }
+      ctx.fillText(line1 || brandName.slice(0, 22), 540, 290);
+      if (line2) ctx.fillText(line2.slice(0, 24), 540, 365);
+
+      // Subtítulo / CTA
+      ctx.fillStyle = secondaryCol;
+      ctx.font = "700 34px system-ui, -apple-system, sans-serif";
+      ctx.fillText("APONTE A CÂMERA DO CELULAR", 540, line2 ? 445 : 395);
+
+      // Caixa branca central para o QR Code
+      const qrBoxX = 215;
+      const qrBoxY = 490;
+      const qrBoxSize = 650;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
+      ctx.strokeStyle = primaryCol;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
+
+      // Carrega a imagem do QR Code com CORS anônimo
+      const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=12&data=${encodeURIComponent(currentLiveUrl)}`;
+      await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          ctx.drawImage(img, qrBoxX + 25, qrBoxY + 25, qrBoxSize - 50, qrBoxSize - 50);
+          resolve();
+        };
+        img.onerror = () => reject(new Error("Não foi possível carregar o QR Code (verifique a internet)."));
+        img.src = qrUrl;
+      });
+
+      // Tagline abaixo do QR
+      ctx.fillStyle = textCol;
+      ctx.font = "600 30px system-ui, -apple-system, sans-serif";
+      const cleanTag = tagline.length > 52 ? tagline.slice(0, 50) + "..." : tagline;
+      ctx.fillText(cleanTag, 540, 1235);
+
+      // Link curto no rodapé
+      ctx.fillStyle = primaryCol;
+      ctx.font = "bold 28px monospace";
+      const shortUrl = currentLiveUrl.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+      ctx.fillText(shortUrl.slice(0, 46), 540, 1320);
+
+      // Linha de instrução final
+      ctx.fillStyle = textCol;
+      ctx.globalAlpha = 0.65;
+      ctx.font = "500 22px system-ui, -apple-system, sans-serif";
+      ctx.fillText("Sem baixar aplicativos • Pedido direto no celular", 540, 1410);
+      ctx.globalAlpha = 1;
+
+      const dataUrl = canvas.toDataURL("image/png");
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = `placa-mesa-${slug}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showPreviewToast("🖨️ Placa de Mesa com QR Code baixada (PNG HD)!");
+    } catch (err) {
+      showPreviewToast(`⚠️ ${escapeHtml(err.message)}`, true);
+    } finally {
+      if (btnTableSignPng) {
+        btnTableSignPng.disabled = false;
+        btnTableSignPng.textContent = origText || "🖨️ Baixar Placa de Mesa (PNG)";
+      }
+    }
+  }
+
   async function handlePrintUpload(file) {
     if (!file || isBusy) return;
     isBusy = true;
     clearSteps();
-    setOrbState("working", "LENDO PRINT COM OCR LOCAL...");
+    const isPdf = (file.name || "").toLowerCase().endsWith(".pdf") || file.type === "application/pdf";
+    setOrbState("working", isPdf ? "LENDO PDF DO CARDÁPIO..." : "LENDO PRINT COM OCR LOCAL...");
     addStep(`Analisando ${file.name}`);
 
     try {
@@ -842,21 +980,22 @@
         body: JSON.stringify({ image: dataUrl, filename: file.name }),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || "Falha ao ler imagem");
+      if (!res.ok || !data.ok) throw new Error(data.error || "Falha ao ler arquivo");
 
       updateOcrBanner(data.buffer_count || 1);
       const countItems = (data.hints && data.hints.detected_items_count) || 0;
       const previewText = (data.text || "").slice(0, 700);
+      const label = isPdf ? "📄 **PDF lido com sucesso!**" : "📸 **Print lido com sucesso!**";
       appendMessage(
         "assistant",
-        `📸 **Print lido com sucesso!** (${data.lines} linhas, ${countItems} preços detectados)\n\n` +
+        `${label} (${data.lines} linhas, ${countItems} preços detectados)\n\n` +
           `\`\`\`\n${previewText || "(texto vazio)"}\n\`\`\`\n` +
-          `Anexe mais prints se quiser, ou toque em **Montar Cardápio**!`
+          `Anexe mais arquivos se quiser, ou toque em **Montar Cardápio**!`
       );
-      setOrbState("idle", "PRINT LIDO • PRONTO PARA MONTAR");
+      setOrbState("idle", "ARQUIVO LIDO • PRONTO PARA MONTAR");
     } catch (err) {
-      setOrbState("error", "ERRO NO LEITOR OCR");
-      appendMessage("assistant", `⚠️ Erro ao ler o print: ${err.message}`);
+      setOrbState("error", "ERRO NO LEITOR OCR/PDF");
+      appendMessage("assistant", `⚠️ Erro ao ler o arquivo: ${err.message}`);
     } finally {
       isBusy = false;
       ocrFileInput.value = "";
@@ -1404,6 +1543,9 @@
         prompt("Copie o link do site:", currentLiveUrl);
       }
     });
+  }
+  if (btnTableSignPng) {
+    btnTableSignPng.addEventListener("click", () => downloadTableSignPng());
   }
 
   // Memory & CRM modal bindings

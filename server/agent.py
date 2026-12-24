@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-J.A.R.V.I.S. Mobile - Coordenador Turbo Multi-Skill, Propostas & Mini-CRM
+J.A.R.V.I.S. Mobile - Coordenador Neural Multi-Skill, Propostas, Prospecção & Mini-CRM (Fase 5)
 Otimizado para Qwen 3.5 2B (Q4_K_M) em CPU ARM64:
-  - Modo Ação com JSON Garantido (response_format: json_object) -> NUNCA vaza código HTML no chat!
-  - Enriquecedor + Fallback Inteligente de cores/nicho/nome -> 100% de execução via Super Studio v2
-  - Fast-Path instantâneo (0s) para comandos diretos (desfazer, listar, preview, CRM, publicar)
-  - Modo Conversa leve com blindagem anti-HTML + KV Cache (cache_prompt)
-  - Auto-reparo de JSON + filtro <think> + resumo econômico em segundo plano
+  - Modo Ação com JSON Garantido + Multi-Ações em 1 frase ({"actions": [...]})
+  - Visão Raio-X da página (mapa numerado de seções) + Edição Cirúrgica Universal
+  - 4 Motores de Geometria CSS + Salvar Estilo Próprio + Leitor de Link (URL -> Studio)
+  - Pacote de Prospecção em 1 Comando (Demo + GitHub Pages + Proposta + 3 Scripts + CRM)
+  - Fast-Path instantâneo (0s) + Modo Conversa leve com blindagem anti-HTML + KV Cache
 """
 
 import ast
@@ -25,36 +25,46 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from github_publisher import publish_to_github_pages
+from github_publisher import get_github_status, publish_to_github_pages
 from memory import MemoryStore
 from projects import ProjectManager
 from studio.skills.catalog import detect_skills_from_text, get_catalog_summary
+from studio.url_importer import import_from_url
 
 ACTION_TAG_OPEN = "<jarvis_action>"
 
 # Prompt fixo do Modo Conversa (curto para máximo reaproveitamento de KV Cache)
-CHAT_SYSTEM_PROMPT = """Você é o J.A.R.V.I.S., diretor de arte, especialista em sites/cardápios digitais e sócio comercial local rodando no celular Android.
+CHAT_SYSTEM_PROMPT = """Você é o J.A.R.V.I.S., diretor de arte, especialista em sites/cardápios/sistemas digitais e sócio comercial local rodando no celular Android.
 Responda sempre em português do Brasil, de forma clara, direta, amigável e profissional.
-NUNCA escreva código HTML, CSS ou JavaScript cru no chat — para criar ou alterar sites você usa o Super Studio v2 integrado."""
+NUNCA escreva código HTML, CSS ou JavaScript cru no chat — para criar ou alterar sites você usa o Super Studio Neural integrado."""
 
 # Prompt fixo do Modo Ação JSON (enviado ao llama-server com response_format=json_object)
-ACTION_SYSTEM_HEADER = """Você é o motor de decisão JSON do J.A.R.V.I.S. Super Studio v2.
-Sua ÚNICA tarefa é retornar um ÚNICO objeto JSON válido no formato {"tool": "...", "args": {...}} para acionar o Super Studio v2.
+ACTION_SYSTEM_HEADER = """Você é o motor de decisão JSON do J.A.R.V.I.S. Super Studio Neural.
+Sua ÚNICA tarefa é retornar JSON válido para acionar ferramentas do Super Studio:
+- Para 1 ação: {"tool": "...", "args": {...}}
+- Para 2 ou mais ações na mesma frase (ex: editar E publicar E salvar cliente): {"actions": [{"tool": "...", "args": {...}}, {"tool": "...", "args": {...}}]}
 REGRAS ABSOLUTAS:
 - Retorne APENAS JSON puro começando com { e terminando com }.
 - NUNCA escreva HTML, CSS, JavaScript, markdown ou texto fora do JSON.
 - Preencha valores reais e criativos em português do Brasil (nunca "Lorem Ipsum").
-- Respeite exatamente as cores, nome, nicho, preços e detalhes pedidos pelo usuário.
-- Se houver texto de print (OCR), inclua TODOS os itens e preços reais em "items"."""
+- Respeite exatamente as cores, geometria, nome, nicho, preços e detalhes pedidos pelo usuário.
+- Se houver texto de print/PDF (OCR), inclua TODOS os itens e preços reais em "items"."""
 
 # Moldes enxutos injetados diretamente no system prompt do Modo Ação
 TOOL_SCHEMAS: Dict[str, str] = {
     "create_studio_site": (
         '{"tool":"create_studio_site","args":{'
         '"name":"Nome criativo da marca",'
-        '"architecture":"cardapio_delivery|landing_vendas|institucional_servicos|catalogo_loja|portfolio_criativo|dashboard_analytics|biolink_pro|convite_evento",'
+        '"architecture":"cardapio_delivery|landing_vendas|institucional_servicos|catalogo_loja|portfolio_criativo|dashboard_analytics|biolink_pro|convite_evento|monte_seu|catalogo_comparador|quiz_funil|simulador_calc|blog_portal|recibo_orcamento|area_vip",'
         '"niche":"pizzaria|hamburgueria|acai|sushi|cafeteria_doceria|barbearia|clinica|academia_personal|advocacia|imobiliaria|moda_varejo|tech_saas|oficina_auto|pet_shop|assistencia_tech|estetica_beleza|fotografo|eventos_convites|reformas_servicos|suplementos_fit|geral",'
         '"art_style":"food_vibrante|luxo_editorial|cyber_futurista|minimal_apple|organico_natural|corporativo_premium|neon_dark|glass_moderno|barber_classic|pastel_doceria",'
+        '"design_engine":"default|neobrutalism|glass3d|editorial_luxo|cyber_hud",'
+        '"theme_toggle":false,'
+        '"multi_tab":false,'
+        '"pin_code":"",'
+        '"pix_key":"",'
+        '"open_hours":"",'
+        '"loyalty_goal":0,'
         '"menu_layout":"lista_ifood|grade_visual|carrossel_destaques|editorial_fino",'
         '"background_fx":"aurora|mesh|grid_neon|particles|waves|dots|spotlight|grain|liquid_glass|clean",'
         '"mode":"dark|light",'
@@ -71,6 +81,14 @@ TOOL_SCHEMAS: Dict[str, str] = {
         '"slug":"slug-do-projeto",'
         '"name":"Novo nome opcional",'
         '"tagline":"Nova frase opcional",'
+        '"design_engine":"default|neobrutalism|glass3d|editorial_luxo|cyber_hud",'
+        '"theme_toggle":true,'
+        '"multi_tab":false,'
+        '"pin_code":"1234",'
+        '"pix_key":"chave-pix-opcional",'
+        '"open_hours":"18:00-23:30",'
+        '"neighborhood_fees":[{"name":"Centro","fee":5},{"name":"Zona Sul","fee":8}],'
+        '"loyalty_goal":10,'
         '"primary_color":"#ef4444",'
         '"secondary_color":"#f59e0b",'
         '"bg_color":"#09090b",'
@@ -80,8 +98,20 @@ TOOL_SCHEMAS: Dict[str, str] = {
         '"update_item":{"index":1,"price":"R$ 59,90"},'
         '"add_items":[{"name":"Novo Item","category":"Cat","desc":"Desc","price":"R$ 39,90"}],'
         '"remove_item":"nome ou indice",'
-        '"add_section":{"block":"before_after|countdown_offer|event_invite|faq_accordion|pricing_table|booking_whatsapp|testimonials|gallery_portfolio","data":{"title":"Título"}}'
+        '"update_section":{"index":0,"block":"nome_bloco","data":{"title":"Novo título","headline":"Nova manchete"}},'
+        '"move_section":{"from_index":3,"to_index":1,"block":"testimonials","direction":"up|down|top|bottom"},'
+        '"add_section":{"block":"discount_wheel|interactive_quiz|live_calculator|build_your_own|catalog_filter_compare|social_proof_toast|gallery_lightbox_video|blog_articles|timeline_story|booking_pro|event_gifts_pix|biolink_media|receipt_builder|job_triage_form|before_after|countdown_offer|faq_accordion|pricing_table","position":"after_hero","data":{"title":"Título"}},'
+        '"remove_section":"nome_bloco ou indice_0based"'
         '}}'
+    ),
+    "save_custom_style": '{"tool":"save_custom_style","args":{"name":"Nome do Estilo","slug":"slug-opcional"}}',
+    "apply_custom_style": '{"tool":"apply_custom_style","args":{"name":"Nome do Estilo","slug":"slug-opcional"}}',
+    "list_custom_styles": '{"tool":"list_custom_styles","args":{}}',
+    "clone_from_url": '{"tool":"clone_from_url","args":{"url":"https://...","design_engine":"default|neobrutalism|glass3d|editorial_luxo|cyber_hud"}}',
+    "prospect_pack": (
+        '{"tool":"prospect_pack","args":{'
+        '"business":"Nome da Empresa","client_name":"Nome opcional","niche":"pizzaria|hamburgueria|barbearia|clinica|etc",'
+        '"price":"R$ 297,00","whatsapp":"11999999999"}}'
     ),
     "undo_project": '{"tool":"undo_project","args":{"slug":"slug-do-projeto"}}',
     "create_proposal": (
@@ -321,6 +351,12 @@ class JarvisAgent:
         ):
             return {"tool": "list_skills", "args": {}}
 
+        if re.match(
+            r"^(?:jarvis\s+)?(?:(?:mostra|mostrar|lista|listar|ver|quais(?:\s+sao)?)\s+)?(?:os\s+|meus\s+)?estilos(?:\s+salvos)?$",
+            cmd,
+        ):
+            return {"tool": "list_custom_styles", "args": {}}
+
         return None
 
     # ---- Detecção de Intenções (Ação vs Conversa) ----
@@ -337,7 +373,8 @@ class JarvisAgent:
             "faz ", "faca ", "fazer ", "muda ", "mudar ", "mude ", "altera ", "alterar ", "altere ",
             "troca ", "trocar ", "troque ", "edita ", "editar ", "adiciona ", "adicionar ",
             "remove ", "remover ", "tira ", "clona ", "clonar ", "publica ", "publicar ",
-            "desfaz", "cadastra ", "cadastrar ", "lembra ", "salva ", "salvar ",
+            "desfaz", "cadastra ", "cadastrar ", "lembra ", "salva ", "salvar ", "aplica ", "aplicar ",
+            "importa ", "importar ", "prospecta", "move ", "mover ", "sobe ", "desce ",
         )
         if any(norm.startswith(q) for q in question_starts):
             if not any(v in f" {norm} " or norm.startswith(v) for v in action_verbs):
@@ -364,8 +401,35 @@ class JarvisAgent:
                     return True
             return False
 
-        # 1. Proposta comercial
-        if has_any(("proposta", "orcamento", "apresentacao comercial", "fechar cliente")):
+        # 0. Pacote de Prospecção em 1 Comando
+        if has_any((
+            "pacote de prospeccao", "kit prospeccao", "kit de prospeccao", "pack prospeccao",
+            "pack comercial", "pacote comercial", "prospectar", "prospeccao completa",
+        )):
+            add("prospect_pack")
+
+        # 0.5 Leitor de Link (URL -> Super Studio)
+        has_url = bool(re.search(r"https?://[^\s<>\"']+", user_message or "", flags=re.IGNORECASE))
+        if has_url and has_any((
+            "clona", "clonar", "importa", "importar", "refaz", "refazer", "melhora", "melhorar",
+            "transforma", "transformar", "cria", "criar", "copia", "copiar", "le ", "ler ",
+            "linktree", "instabio", "bio", "site", "cardapio", "pagina", "puxa", "extrai",
+        )):
+            add("clone_from_url")
+
+        # 0.8 DNA de Agência: Salvar / Aplicar / Listar Estilos Próprios
+        if has_any(("meus estilos", "estilos salvos", "lista estilos", "listar estilos")):
+            add("list_custom_styles")
+        elif has_projects and has_any(("salva", "salvar", "guarda", "guardar")) and has_any(("estilo", "paleta", "dna", "visual")) and has_any(("como", "nome", "chamado", "meu estilo", "esse estilo", "este estilo")):
+            add("save_custom_style")
+        elif has_projects and has_any(("aplica", "aplicar", "usa", "usar", "coloca", "colocar")) and has_any(("meu estilo", "estilo salvo", "estilo ", "dna ")):
+            # Se o usuário citou um motor de geometria nativo em vez de estilo salvo, vai para edit_studio_site
+            if not has_any(("neobrutal", "glass3d", "glass 3d", "editorial luxo", "cyber hud", "cyberpunk")):
+                if self.memory.list_custom_styles():
+                    add("apply_custom_style")
+
+        # 1. Proposta comercial (se não for prospect_pack)
+        if "prospect_pack" not in intents and has_any(("proposta", "orcamento comercial", "apresentacao comercial", "fechar cliente")):
             add("create_proposal")
 
         # 2. CRM / Clientes
@@ -379,11 +443,11 @@ class JarvisAgent:
             else:
                 add("save_client")
 
-        # 3. Clonar projeto
-        if has_any(("clona", "clonar", "clone", "duplica", "duplicar", "copia o site", "copiar o site", "baseado no", "igual ao")):
+        # 3. Clonar projeto existente
+        if "clone_from_url" not in intents and has_any(("clona", "clonar", "clone", "duplica", "duplicar", "copia o site", "copiar o site", "baseado no", "igual ao")):
             add("clone_project")
 
-        # 4. Criar site / cardápio / convite / catálogo / landing / OCR
+        # 4. Criar site / cardápio / convite / catálogo / landing / mini-sistema / OCR
         create_verbs = (
             "cria", "criar", "crie", "monta", "montar", "monte", "gera", "gerar", "gere",
             "faz", "faca", "fazer", "quero um", "quero uma", "preciso de um", "preciso de uma",
@@ -397,19 +461,22 @@ class JarvisAgent:
             "nutricionista", "salao", "manicure", "doceria", "cafeteria", "restaurante",
             "lanchonete", "padaria", "marmitaria", "churrascaria", "sorveteria", "mecanica",
             "construtora", "fotografo", "fotografia", "evento", "casamento", "aniversario",
-            "print", "ocr",
+            "print", "ocr", "pdf", "monte o seu", "monte seu", "quiz", "simulador",
+            "calculadora", "blog", "recibo", "orcamento", "area vip", "atacado",
+            "comparador", "trabalhe conosco", "vagas", "sistema", "portal",
         )
-        if has_ocr or (has_any(create_verbs) and has_any(site_nouns)):
-            if "create_proposal" not in intents or has_any(("site", "cardapio", "landing", "convite", "catalogo", "print")):
+        if "prospect_pack" not in intents and "clone_from_url" not in intents and (has_ocr or (has_any(create_verbs) and has_any(site_nouns))):
+            if "create_proposal" not in intents or has_any(("site", "cardapio", "landing", "convite", "catalogo", "print", "pdf", "recibo", "quiz", "simulador")):
                 add("create_studio_site")
 
         # 5. Edição cirúrgica de projeto existente (se NÃO estiver criando um novo do zero)
-        if has_projects and "create_studio_site" not in intents and has_any((
+        if has_projects and "create_studio_site" not in intents and "prospect_pack" not in intents and "clone_from_url" not in intents and has_any((
             "muda", "mudar", "mude", "altera", "alterar", "altere", "troca", "trocar", "troque",
             "edita", "editar", "edite", "atualiza", "atualizar", "adiciona", "adicionar", "adicione",
             "coloca", "colocar", "coloque", "remove", "remover", "tira", "tirar", "deixa", "deixar",
             "ativa", "ativar", "desativa", "desativar", "liga", "desliga",
-            "aumenta", "diminui", "corrige", "corrigir",
+            "aumenta", "diminui", "corrige", "corrigir", "move", "mover", "sobe", "desce", "reordena",
+            "protege", "tranca", "transforma",
         )) and has_any((
             "cor", "cores", "preco", "valor", "fundo", "background", "layout", "modo claro", "modo escuro",
             "dark", "light", "antes e depois", "contador", "cupom", "borda", "meio a meio",
@@ -417,6 +484,11 @@ class JarvisAgent:
             "slogan", "titulo", "whatsapp", "site", "cardapio", "projeto", "nome", "fonte",
             "som", "sons", "animacao", "grade", "lista", "carrossel", "editorial",
             "pizza", "burger", "lanche", "prato", "bebida", "acai", "sushi", "entrega", "taxa",
+            "neobrutal", "glass", "cyber", "hud", "geometria", "motor", "roleta", "quiz",
+            "calculadora", "simulador", "pix", "horario", "bairro", "fidelidade", "pin", "senha",
+            "aba", "abas", "depoimento", "galeria", "blog", "timeline", "historia", "agenda",
+            "agendamento", "presente", "recibo", "vaga", "trabalhe", "prova social", "toast",
+            "notificacao", "alternador", "tema", "cima", "baixo", "topo", "ordem", "posicao",
         )):
             add("edit_studio_site")
 
@@ -425,15 +497,15 @@ class JarvisAgent:
             add("undo_project")
 
         # 7. Link personalizado / QR / prévia WhatsApp
-        if has_projects and "create_studio_site" not in intents and has_any(("link", "url", "dominio", "slug", "previa", "seo")) and has_any(("muda", "altera", "troca", "configura", "personaliza", "define", "coloca")):
+        if has_projects and "create_studio_site" not in intents and "clone_from_url" not in intents and has_any(("link", "url", "dominio", "slug", "previa", "seo")) and has_any(("muda", "altera", "troca", "configura", "personaliza", "define", "coloca")):
             add("configure_link")
 
         # 8. Publicar no GitHub Pages
-        if has_any(("publica", "publicar", "publique", "colocar no ar", "coloca no ar", "sobe no github", "subir no github", "github pages")):
+        if "prospect_pack" not in intents and has_any(("publica", "publicar", "publique", "colocar no ar", "coloca no ar", "sobe no github", "subir no github", "github pages")):
             add("publish_github")
 
         # 9. Salvar na Super Memória
-        if has_any(("lembra que", "lembre que", "guarda que", "salva na memoria", "anota que", "salva meu", "guarda meu")):
+        if "save_custom_style" not in intents and has_any(("lembra que", "lembre que", "guarda que", "salva na memoria", "anota que", "salva meu", "guarda meu")):
             add("save_memory")
 
         # 10. Abrir preview / listar projetos / listar skills
@@ -444,15 +516,47 @@ class JarvisAgent:
         if has_any(("quais skills", "lista skills", "listar skills", "catalogo do studio")):
             add("list_skills")
 
-        return intents[:2]
+        return intents[:3]
 
-    # ---- Enriquecimento Inteligente & Fallback Determinístico para Super Studio v2 ----
+    # ---- Enriquecimento Inteligente & Fallback Determinístico para Super Studio Neural ----
+
+    def _detect_design_engine(self, norm_msg: str) -> str:
+        if any(k in norm_msg for k in ("neobrutal", "neo brutal", "brutalismo", "brutalist", "estilo pop")):
+            return "neobrutalism"
+        if any(k in norm_msg for k in ("glass3d", "glass 3d", "vidro 3d", "apple glass", "estilo ios", "translúcido 3d", "translucido 3d")):
+            return "glass3d"
+        if any(k in norm_msg for k in ("editorial luxo", "luxo editorial", "estilo revista", "vogue", "alta costura")):
+            return "editorial_luxo"
+        if any(k in norm_msg for k in ("cyber hud", "cyber_hud", "cyberpunk", "sci fi", "scifi", "terminal hud", "estilo hud")):
+            return "cyber_hud"
+        return ""
 
     def _enrich_studio_args(self, tool: str, args: Dict[str, Any], user_message: str) -> Dict[str, Any]:
-        """Garante que cores, nicho, arquitetura, layout, efeitos e valores pedidos sejam 100% aplicados."""
+        """Garante que cores, geometria, nicho, arquitetura, layout, efeitos e configs Pro sejam 100% aplicados."""
         enriched = dict(args or {})
         color_hints = _extract_colors_from_prompt(user_message)
         norm_msg = _norm_cmd(user_message)
+        engine_hint = self._detect_design_engine(norm_msg)
+
+        # Extratores comuns de Phase 5 (design_engine, theme_toggle, multi_tab, pin_code, pix_key, loyalty_goal)
+        if tool in ("create_studio_site", "create_site", "edit_studio_site", "update_site", "clone_from_url"):
+            if engine_hint and not enriched.get("design_engine"):
+                enriched["design_engine"] = engine_hint
+            if any(k in norm_msg for k in ("alternar tema", "trocar tema", "botao claro e escuro", "dark light", "claro e escuro")) and enriched.get("theme_toggle") is None:
+                enriched["theme_toggle"] = True
+            if any(k in norm_msg for k in ("multi abas", "multiabas", "modo abas", "site em abas", "navegacao por abas", "varias abas")) and enriched.get("multi_tab") is None:
+                enriched["multi_tab"] = True
+            if not enriched.get("pin_code"):
+                pin_m = re.search(r"\b(?:senha|pin)\s*(?:de\s*acesso\s*)?(?:e|eh|=|:|para|pra|for)?\s*[\"']?([A-Za-z0-9]{3,12})[\"']?", user_message or "", flags=re.IGNORECASE)
+                if pin_m and pin_m.group(1).lower() not in ("vip", "para", "com", "protegido", "site", "area"):
+                    enriched["pin_code"] = pin_m.group(1)
+            if not enriched.get("pix_key"):
+                pix_m = re.search(r"\b(?:chave\s*)?pix\s*(?:e|eh|=|:|para|pra)?\s*[\"']?([^\s,\"']{5,80})[\"']?", user_message or "", flags=re.IGNORECASE)
+                if pix_m and pix_m.group(1).lower() not in ("copia", "cola", "automatico", "com", "para", "presente", "presentes", "checkout"):
+                    enriched["pix_key"] = pix_m.group(1)
+            if "fidelidade" in norm_msg and not enriched.get("loyalty_goal"):
+                loy_m = re.search(r"(\d{1,2})\s*(?:selos|pedidos|carimbos|pontos)", norm_msg)
+                enriched["loyalty_goal"] = int(loy_m.group(1)) if loy_m else 10
 
         if tool in ("create_studio_site", "create_site"):
             detected = detect_skills_from_text(user_message)
@@ -507,7 +611,7 @@ class JarvisAgent:
                     enriched["menu_layout"] = "grade_visual"
                 elif "carrossel" in norm_msg:
                     enriched["menu_layout"] = "carrossel_destaques"
-                elif "editorial" in norm_msg:
+                elif "editorial" in norm_msg and not engine_hint:
                     enriched["menu_layout"] = "editorial_fino"
                 elif "ifood" in norm_msg or "lista" in norm_msg:
                     enriched["menu_layout"] = "lista_ifood"
@@ -523,14 +627,41 @@ class JarvisAgent:
                         enriched["background_fx"] = bg_id
                         break
 
-            # Seções especiais solicitadas diretamente
-            if not enriched.get("add_section"):
-                if "antes e depois" in norm_msg and any(w in norm_msg for w in ("adiciona", "coloca", "inclui", "bota")):
-                    enriched["add_section"] = {"block": "before_after", "data": {"title": "Veja a Transformação"}}
-                elif "contador" in norm_msg and any(w in norm_msg for w in ("adiciona", "coloca", "inclui", "bota")):
-                    enriched["add_section"] = {"block": "countdown_offer", "data": {"title": "Oferta por Tempo Limitado"}}
+            # Seções especiais solicitadas diretamente (Fase 3 + Fase 5)
+            if not enriched.get("add_section") and any(w in norm_msg for w in ("adiciona", "coloca", "inclui", "bota", "ativa")):
+                sec_shortcuts = (
+                    ("roleta", "discount_wheel", {"title": "Roleta de Descontos"}),
+                    ("quiz", "interactive_quiz", {"title": "Diagnóstico Interativo"}),
+                    ("calculadora", "live_calculator", {"title": "Simulador de Orçamento"}),
+                    ("simulador", "live_calculator", {"title": "Simulador em Tempo Real"}),
+                    ("monte o seu", "build_your_own", {"title": "Monte do Seu Jeito"}),
+                    ("monte seu", "build_your_own", {"title": "Monte do Seu Jeito"}),
+                    ("comparador", "catalog_filter_compare", {"title": "Catálogo & Comparador"}),
+                    ("prova social", "social_proof_toast", {}),
+                    ("notificacao", "social_proof_toast", {}),
+                    ("blog", "blog_articles", {"title": "Artigos & Novidades"}),
+                    ("linha do tempo", "timeline_story", {"title": "Nossa História"}),
+                    ("nossa historia", "timeline_story", {"title": "Nossa História"}),
+                    ("agendamento pro", "booking_pro", {"title": "Agende seu Horário"}),
+                    ("lista de presentes", "event_gifts_pix", {"title": "Lista de Presentes via Pix"}),
+                    ("recibo", "receipt_builder", {"doc_title": "Orçamento / Recibo Oficial"}),
+                    ("trabalhe conosco", "job_triage_form", {"title": "Trabalhe Conosco"}),
+                    ("vagas", "job_triage_form", {"title": "Trabalhe Conosco"}),
+                    ("antes e depois", "before_after", {"title": "Veja a Transformação"}),
+                    ("contador", "countdown_offer", {"title": "Oferta por Tempo Limitado"}),
+                )
+                for kw, blk, data_def in sec_shortcuts:
+                    if kw in norm_msg:
+                        enriched["add_section"] = {"block": blk, "data": data_def}
+                        break
 
-        elif tool == "create_proposal":
+        elif tool == "clone_from_url":
+            if not enriched.get("url"):
+                um = re.search(r"https?://[^\s<>\"']+", user_message or "", flags=re.IGNORECASE)
+                if um:
+                    enriched["url"] = um.group(0).rstrip(".,;)")
+
+        elif tool in ("create_proposal", "prospect_pack"):
             if not enriched.get("price"):
                 pm = re.search(r"(?:r\$\s*)?(\d{2,5}(?:[.,]\d{2})?)\s*(?:reais)?", user_message, flags=re.IGNORECASE)
                 if pm:
@@ -540,7 +671,7 @@ class JarvisAgent:
         return enriched
 
     def _build_fallback_action(self, primary_intent: str, user_message: str) -> Optional[Dict[str, Any]]:
-        """Se o modelo 2B falhar em emitir JSON válido, monta a ação diretamente pelo Super Studio v2."""
+        """Se o modelo 2B falhar em emitir JSON válido, monta a ação diretamente pelo Super Studio Neural."""
         if primary_intent == "create_studio_site":
             detected = detect_skills_from_text(user_message)
             colors = _extract_colors_from_prompt(user_message)
@@ -555,18 +686,18 @@ class JarvisAgent:
             args.update(colors)
             return {"tool": "create_studio_site", "args": args}
 
-        if primary_intent == "undo_project":
-            return {"tool": "undo_project", "args": {}}
-        if primary_intent == "list_projects":
-            return {"tool": "list_projects", "args": {}}
-        if primary_intent == "list_clients":
-            return {"tool": "list_clients", "args": {}}
-        if primary_intent == "open_preview":
-            return {"tool": "open_preview", "args": {}}
-        if primary_intent == "publish_github":
-            return {"tool": "publish_github", "args": {}}
-        if primary_intent == "list_skills":
-            return {"tool": "list_skills", "args": {}}
+        if primary_intent == "clone_from_url":
+            um = re.search(r"https?://[^\s<>\"']+", user_message or "", flags=re.IGNORECASE)
+            if um:
+                return {"tool": "clone_from_url", "args": {"url": um.group(0).rstrip(".,;)")}}
+
+        if primary_intent == "prospect_pack":
+            detected = detect_skills_from_text(user_message)
+            name = _extract_brand_name_from_prompt(user_message, detected["niche"])
+            return {"tool": "prospect_pack", "args": {"business": name, "niche": detected["niche"]}}
+
+        if primary_intent in ("undo_project", "list_projects", "list_clients", "open_preview", "publish_github", "list_skills", "list_custom_styles"):
+            return {"tool": primary_intent, "args": {}}
 
         return None
 
@@ -613,15 +744,40 @@ class JarvisAgent:
             args = {k: v for k, v in obj.items() if k != "tool"}
         return {"tool": tool, "args": args}
 
-    def _parse_json_lenient(self, raw: str, default_tool: str = "") -> Optional[Dict[str, Any]]:
+    def _normalize_actions_obj(self, obj: Any, default_tool: str = "") -> List[Dict[str, Any]]:
+        if isinstance(obj, dict):
+            if isinstance(obj.get("actions"), list):
+                out: List[Dict[str, Any]] = []
+                for item in obj["actions"][:4]:
+                    if isinstance(item, dict):
+                        norm = self._normalize_action_dict(item, "")
+                        if norm:
+                            out.append(norm)
+                if out:
+                    return out
+            if obj.get("tool") or default_tool:
+                norm = self._normalize_action_dict(obj, default_tool)
+                return [norm] if norm else []
+        elif isinstance(obj, list):
+            out = []
+            for item in obj[:4]:
+                if isinstance(item, dict):
+                    norm = self._normalize_action_dict(item, "")
+                    if norm:
+                        out.append(norm)
+            return out
+        return []
+
+    def _parse_json_lenient_multi(self, raw: str, default_tool: str = "") -> List[Dict[str, Any]]:
         if not raw:
-            return None
+            return []
         candidate = raw.strip()
 
         try:
             obj = json.loads(candidate)
-            if isinstance(obj, dict) and (obj.get("tool") or default_tool):
-                return self._normalize_action_dict(obj, default_tool)
+            acts = self._normalize_actions_obj(obj, default_tool)
+            if acts:
+                return acts
         except json.JSONDecodeError:
             pass
 
@@ -638,8 +794,9 @@ class JarvisAgent:
 
         try:
             obj = json.loads(repaired)
-            if isinstance(obj, dict) and (obj.get("tool") or default_tool):
-                return self._normalize_action_dict(obj, default_tool)
+            acts = self._normalize_actions_obj(obj, default_tool)
+            if acts:
+                return acts
         except json.JSONDecodeError:
             pass
 
@@ -648,12 +805,17 @@ class JarvisAgent:
             py_like = re.sub(r"\bfalse\b", "False", py_like)
             py_like = re.sub(r"\bnull\b", "None", py_like)
             obj = ast.literal_eval(py_like)
-            if isinstance(obj, dict) and (obj.get("tool") or default_tool):
-                return self._normalize_action_dict(obj, default_tool)
+            acts = self._normalize_actions_obj(obj, default_tool)
+            if acts:
+                return acts
         except Exception:
             pass
 
-        return None
+        return []
+
+    def _parse_json_lenient(self, raw: str, default_tool: str = "") -> Optional[Dict[str, Any]]:
+        acts = self._parse_json_lenient_multi(raw, default_tool)
+        return acts[0] if acts else None
 
     def _extract_balanced_object(self, text: str, start_idx: int) -> Optional[str]:
         depth = 0
@@ -680,7 +842,7 @@ class JarvisAgent:
                     return text[start_idx : i + 1]
         return text[start_idx:]
 
-    def _extract_action(self, text: str, default_tool: str = "") -> Optional[Dict[str, Any]]:
+    def _extract_actions(self, text: str, default_tool: str = "") -> List[Dict[str, Any]]:
         clean = self._strip_think_tags(text)
 
         # 1. Tag <jarvis_action>...</jarvis_action>
@@ -689,7 +851,7 @@ class JarvisAgent:
             inner = match.group(1).strip()
             brace_pos = inner.find("{")
             if brace_pos != -1:
-                parsed = self._parse_json_lenient(inner[brace_pos:], default_tool)
+                parsed = self._parse_json_lenient_multi(inner[brace_pos:], default_tool)
                 if parsed:
                     return parsed
 
@@ -698,14 +860,14 @@ class JarvisAgent:
             after = clean.split(ACTION_TAG_OPEN, 1)[1].split("</jarvis_action>", 1)[0].strip()
             brace_pos = after.find("{")
             if brace_pos != -1:
-                parsed = self._parse_json_lenient(self._extract_balanced_object(after, brace_pos) or "", default_tool)
+                parsed = self._parse_json_lenient_multi(self._extract_balanced_object(after, brace_pos) or "", default_tool)
                 if parsed:
                     return parsed
 
         # 3. Bloco markdown ```json {...} ```
         code_match = re.search(r"```(?:json)?\s*(\{[\s\S]*?\})\s*```", clean)
         if code_match:
-            parsed = self._parse_json_lenient(code_match.group(1), default_tool)
+            parsed = self._parse_json_lenient_multi(code_match.group(1), default_tool)
             if parsed:
                 return parsed
 
@@ -713,11 +875,15 @@ class JarvisAgent:
         brace_pos = clean.find("{")
         if brace_pos != -1:
             raw_obj = self._extract_balanced_object(clean, brace_pos)
-            parsed = self._parse_json_lenient(raw_obj or "", default_tool)
+            parsed = self._parse_json_lenient_multi(raw_obj or "", default_tool)
             if parsed:
                 return parsed
 
-        return None
+        return []
+
+    def _extract_action(self, text: str, default_tool: str = "") -> Optional[Dict[str, Any]]:
+        acts = self._extract_actions(text, default_tool)
+        return acts[0] if acts else None
 
     def _strip_action_blocks(self, text: str) -> str:
         cleaned = self._strip_think_tags(text)
@@ -966,19 +1132,205 @@ class JarvisAgent:
                 lines.append(f"- **{p['name']}** (`{p['slug']}`){status}")
             return "Seus projetos atuais:\n" + "\n".join(lines)
 
+        if tool == "save_custom_style":
+            slug = self._resolve_slug(str(args.get("slug") or ""))
+            meta = self.projects.load_meta(slug) if slug else None
+            if not meta:
+                return "Ainda não há nenhum projeto aberto para salvar o estilo visual."
+            style_name = str(args.get("name") or f"Estilo {meta.get('name', slug)}").strip()
+            theme = dict(meta.get("theme") or {})
+            art_style = str(meta.get("art_style") or "food_vibrante")
+            design_engine = str(theme.get("design_engine") or "default")
+            emit({"type": "status", "state": "working", "message": f"Salvando DNA visual '{style_name}'...", "step": "DNA de Agência"})
+            saved = self.memory.save_custom_style(style_name, art_style, design_engine, theme)
+            emit({"type": "memory_updated"})
+            return (
+                f"Estilo próprio salvo na Super Memória: **{saved['name']}**!\n"
+                f"*(Motor: `{design_engine}` • Cor: `{theme.get('primary_color', '')}` • Fundo: `{theme.get('bg_color', '')}`)*\n\n"
+                f"Agora você pode dizer *'aplica meu estilo {saved['name']}'* em qualquer outro projeto!"
+            )
+
+        if tool == "apply_custom_style":
+            slug = self._resolve_slug(str(args.get("slug") or ""))
+            style_name = str(args.get("name") or "").strip()
+            style_row = self.memory.get_custom_style(style_name) if style_name else None
+            if not style_row:
+                all_styles = self.memory.list_custom_styles()
+                if style_name:
+                    needle = _norm_cmd(style_name)
+                    for st in all_styles:
+                        if needle in _norm_cmd(st["name"]):
+                            style_row = st
+                            break
+                elif all_styles:
+                    style_row = all_styles[0]
+            if not style_row:
+                return "Não encontrei esse estilo salvo. Diga *'salva esse estilo como Meu Estilo'* em um projeto primeiro ou diga *'meus estilos'* para ver os salvos."
+            theme_cfg = dict(style_row.get("theme") or {})
+            art = style_row.get("art_style") or theme_cfg.pop("art_style", None)
+            eng = style_row.get("design_engine") or theme_cfg.get("design_engine")
+            changes: Dict[str, Any] = {"apply_theme": theme_cfg}
+            if art:
+                changes["art_style"] = art
+            if eng:
+                changes["design_engine"] = eng
+            emit({"type": "status", "state": "working", "message": f"Aplicando estilo '{style_row['name']}' em {slug}...", "step": "Aplicando DNA"})
+            spec = self.projects.edit_studio_site(slug, changes)
+            emit({"type": "preview_ready", "slug": spec["slug"], "name": spec["name"]})
+            return f"Apliquei seu estilo salvo **{style_row['name']}** em **{spec['name']}** (`{spec['slug']}`) e atualizei o Preview!"
+
+        if tool == "list_custom_styles":
+            styles = self.memory.list_custom_styles()
+            if not styles:
+                return "Você ainda não salvou nenhum estilo próprio. Abra qualquer projeto bonito e diga: *'salva esse estilo como Luxo Dourado'*!"
+            lines = []
+            for st in styles:
+                t = st.get("theme") or {}
+                lines.append(
+                    f"- **{st['name']}** — motor `{st.get('design_engine') or t.get('design_engine', 'default')}`, "
+                    f"cor `{t.get('primary_color', '-')}`, fundo `{t.get('bg_color', '-')}`"
+                )
+            return "**Seus Estilos Próprios (DNA de Agência):**\n" + "\n".join(lines)
+
+        if tool == "clone_from_url":
+            url = str(args.get("url") or "").strip()
+            if not url:
+                return "Preciso do link completo (começando com `https://`) para importar e recriar no Super Studio!"
+            emit({"type": "status", "state": "working", "message": "Lendo página e extraindo dados do link...", "step": "Leitor de Link"})
+            try:
+                imported = import_from_url(url)
+            except Exception as exc:
+                return f"⚠️ Não consegui ler o link informado: {exc}"
+            studio_args = dict(imported.get("args") or {})
+            for override_key in ("design_engine", "art_style", "primary_color", "secondary_color", "bg_color", "mode", "architecture", "theme_toggle", "multi_tab"):
+                if args.get(override_key):
+                    studio_args[override_key] = args[override_key]
+            if not studio_args.get("whatsapp"):
+                studio_args["whatsapp"] = self._default_whatsapp()
+            emit({"type": "status", "state": "working", "message": f"Recriando {studio_args.get('name', 'Site')} no Super Studio Neural...", "step": "Compilando versão Pro"})
+            hint = f"{user_message} {imported.get('prompt_hint', '')}"
+            spec = self.projects.create_studio_site(studio_args, prompt_hint=hint)
+            emit({"type": "preview_ready", "slug": spec["slug"], "name": spec["name"]})
+            det_items = int(imported.get("detected_items") or 0)
+            det_links = int(imported.get("detected_links") or 0)
+            wa_found = studio_args.get("whatsapp") or ""
+            return (
+                f"Pronto! Li o link e criei uma versão profissional de **{spec['name']}** (`{spec['slug']}`) no **Super Studio Neural**!\n"
+                f"**Extraído automaticamente:** {det_items} itens • {det_links} links"
+                + (f" • WhatsApp `{wa_found}`" if wa_found else "")
+                + "\n\nJá abri o Preview ao vivo pra você ver o antes vs depois!"
+            )
+
+        if tool == "prospect_pack":
+            business = str(args.get("business") or args.get("name") or "").strip()
+            detected = detect_skills_from_text(f"{user_message} {business}")
+            niche_key = str(args.get("niche") or detected["niche"])
+            if not business:
+                business = _extract_brand_name_from_prompt(user_message, niche_key)
+            client_name = str(args.get("client_name") or business).strip()
+            price = str(args.get("price") or "R$ 297,00").strip()
+            wa_num = str(args.get("whatsapp") or self._default_whatsapp()).strip()
+
+            # 1) Cria o site/cardápio Demo completo para o prospect
+            emit({"type": "status", "state": "working", "message": f"1/4 Criando demo exclusivo para {business}...", "step": "Pack: Site Demo"})
+            demo_args: Dict[str, Any] = {
+                "name": business,
+                "niche": niche_key,
+                "architecture": detected["architecture"],
+                "art_style": detected["art_style"],
+                "whatsapp": wa_num,
+            }
+            demo_args.update(_extract_colors_from_prompt(user_message))
+            demo_spec = self.projects.create_studio_site(demo_args, prompt_hint=f"{business} {niche_key}")
+
+            # 2) Publica o demo automaticamente no GitHub Pages se o GitHub já estiver conectado
+            demo_url = ""
+            gh_note = "*(Conecte o GitHub com `jarvis-github` para publicar automaticamente o link online!)*"
+            try:
+                gh = get_github_status()
+                if gh.get("authenticated"):
+                    emit({"type": "status", "state": "working", "message": f"2/4 Publicando demo de {business} no GitHub Pages...", "step": "Pack: GitHub Pages"})
+                    pub = publish_to_github_pages(
+                        self.projects,
+                        slug=demo_spec["slug"],
+                        on_step=lambda m: emit({"type": "status", "state": "working", "message": m, "step": "Pack: GitHub"}),
+                    )
+                    demo_url = pub.get("pages_url") or ""
+                    if demo_url:
+                        gh_note = f"**Demo online no ar:** {demo_url}"
+                        emit({"type": "github_published", "slug": demo_spec["slug"], "pages_url": demo_url, "repo_url": pub.get("repo_url", "")})
+            except Exception:
+                gh_note = "*(Demo criado localmente — toque em Publicar no Preview para gerar o link online.)*"
+
+            # 3) Gera a página de Proposta Comercial já apontando para o Demo
+            emit({"type": "status", "state": "working", "message": f"3/4 Montando proposta comercial para {business}...", "step": "Pack: Proposta"})
+            prop_spec = self.projects.create_studio_site({
+                "name": f"Proposta {business}",
+                "architecture": "proposta_comercial",
+                "art_style": "luxo_editorial",
+                "client_name": business,
+                "price": price,
+                "recurring": "Pagamento único • Sem mensalidade obrigatória",
+                "deadline": "Entrega em até 24 horas",
+                "demo_url": demo_url,
+                "whatsapp": wa_num,
+                "tagline": f"Proposta exclusiva preparada para {business} vender mais pelo WhatsApp.",
+            }, prompt_hint=f"proposta {business}")
+
+            # 4) Salva o prospect automaticamente no Mini-CRM
+            emit({"type": "status", "state": "working", "message": "4/4 Registrando lead no Mini-CRM...", "step": "Pack: CRM"})
+            self.memory.upsert_client(
+                name=client_name,
+                business=business,
+                whatsapp=wa_num,
+                project_slug=demo_spec["slug"],
+                site_url=demo_url,
+                price=price,
+                status="lead",
+                notes=f"Pack Prospecção: demo={demo_spec['slug']} | proposta={prop_spec['slug']}",
+            )
+            emit({"type": "memory_updated"})
+            emit({"type": "preview_ready", "slug": demo_spec["slug"], "name": demo_spec["name"]})
+
+            link_line = f"\n👉 Veja o modelo pronto aqui: {demo_url}" if demo_url else "\n👉 Me avisa aqui que já te mando o link do modelo pronto!"
+            script_1 = (
+                f"Olá! Tudo bem? Vi o trabalho da *{business}* e preparei uma demonstração exclusiva "
+                f"de site/cardápio digital pra vocês receberem pedidos direto no WhatsApp sem pagar comissão.{link_line}\n"
+                f"O que achou desse visual no celular?"
+            )
+            script_2 = (
+                f"Oi, passando só pra saber se você conseguiu abrir o modelo da *{business}*! 😊\n"
+                f"Se quiser, eu já coloco suas fotos, logo, preços reais e Pix automático e deixo tudo no ar hoje mesmo por apenas *{price}* (pagamento único)."
+            )
+            script_3 = (
+                f"Última chamada da semana! 🔥 Ainda consigo liberar uma vaga hoje pra finalizar o site oficial da *{business}* "
+                f"com QR Code de mesa pronto + link personalizado por *{price}*. Bora colocar no ar?"
+            )
+            return (
+                f"🚀 **Pacote de Prospecção Completo criado para {business}!**\n\n"
+                f"1. **Site Demo:** `{demo_spec['slug']}` (já aberto no Preview)\n"
+                f"2. {gh_note}\n"
+                f"3. **Página de Proposta:** `{prop_spec['slug']}` (valor `{price}`)\n"
+                f"4. **Mini-CRM:** `{business}` salvo como *Lead*\n\n"
+                f"---\n**📲 Script 1 — 1ª Abordagem:**\n```\n{script_1}\n```\n"
+                f"**📲 Script 2 — Follow-up (48h):**\n```\n{script_2}\n```\n"
+                f"**📲 Script 3 — Fechamento:**\n```\n{script_3}\n```"
+            )
+
         if tool == "list_skills":
             cat = get_catalog_summary()
             return (
-                "**Super Studio v2 — Catálogo Multi-Skill:**\n"
+                "**Super Studio Neural (Fase 5) — Catálogo Multi-Skill:**\n"
                 f"- **Arquiteturas ({len(cat['architectures'])}):** {', '.join(cat['architectures'])}\n"
                 f"- **Nichos ({len(cat['niches'])}):** {', '.join(cat['niches'])}\n"
                 f"- **Direções de Arte ({len(cat['art_styles'])}):** {', '.join(cat['art_styles'])}\n"
+                f"- **Motores de Geometria CSS ({len(cat.get('design_engines', []))}):** {', '.join(cat.get('design_engines', []))}\n"
                 f"- **Blocos disponíveis:** {len(cat['blocks'])} componentes responsivos."
             )
 
         return ""
 
-    # ---- Chamada ao llama-server em Modo Ação JSON Garantido ----
+    # ---- Chamada ao llama-server em Modo Ação JSON Garantido (Single + Multi-Ações) ----
 
     def _call_llm_json_action(
         self,
@@ -987,8 +1339,8 @@ class JarvisAgent:
         proj_list: List[Dict[str, Any]],
         ocr_text: str,
         recent: List[Dict[str, Any]],
-    ) -> Optional[Dict[str, Any]]:
-        """Pede ao Qwen 3.5 2B APENAS JSON estruturado (response_format: json_object)."""
+    ) -> List[Dict[str, Any]]:
+        """Pede ao Qwen 3.5 2B APENAS JSON estruturado (1 ação ou array actions)."""
         primary_intent = intents[0]
         intent_set: Set[str] = set(intents)
 
@@ -998,6 +1350,11 @@ class JarvisAgent:
         schemas = [TOOL_SCHEMAS[t] for t in intents if t in TOOL_SCHEMAS]
         if schemas:
             sys_parts.append("MOLDE JSON PERMITIDO:\n" + "\n".join(schemas))
+
+        if len(intents) > 1:
+            sys_parts.append(
+                'MULTI-AÇÕES: Se o usuário pediu mais de uma ação nesta frase, retorne {"actions": [{"tool":..., "args":...}, ...]} na ordem correta.'
+            )
 
         # Perfil (WhatsApp, nome da agência, etc.)
         profile = self.memory.get_profile()
@@ -1016,27 +1373,29 @@ class JarvisAgent:
                 "Se o usuário não informar itens específicos (e não houver OCR), omita 'items' para o Super Studio preencher com o cardápio completo do nicho."
             )
 
-        # Projetos e itens (apenas para edição/clone/link/publicar/CRM/proposta)
+        # Projetos + Visão Raio-X da página (edição/estilo/clone/link/publicar/CRM/proposta)
         proj_intents = {
             "edit_studio_site", "undo_project", "configure_link", "clone_project",
             "publish_github", "open_preview", "create_proposal", "save_client",
+            "save_custom_style", "apply_custom_style",
         }
         if proj_list and (intent_set & proj_intents):
             p_lines = [f"- slug='{p['slug']}': {p['name']} ({p['type']})" for p in proj_list[:5]]
             sys_parts.append("PROJETOS EXISTENTES:\n" + "\n".join(p_lines))
 
-            if "edit_studio_site" in intent_set:
+            if intent_set & {"edit_studio_site", "save_custom_style", "apply_custom_style"}:
                 latest_slug = next((p["slug"] for p in proj_list if p["slug"] != "demo-preview"), proj_list[0]["slug"])
-                latest_meta = self.projects.load_meta(latest_slug) or {}
-                items = latest_meta.get("items") or []
-                if items:
-                    it_lines = [
-                        f"  {i+1}. {it.get('name')} ({it.get('price', '')})"
-                        for i, it in enumerate(items[:12]) if isinstance(it, dict)
-                    ]
-                    sys_parts.append(f"ITENS ATUAIS DE '{latest_slug}':\n" + "\n".join(it_lines))
+                xray = self.projects.get_xray_summary(latest_slug)
+                if xray:
+                    sys_parts.append(f"VISÃO RAIO-X DO PROJETO ATIVO:\n{xray}")
 
-        if intent_set & {"save_client", "list_clients", "create_proposal"}:
+        if intent_set & {"save_custom_style", "apply_custom_style"}:
+            styles = self.memory.list_custom_styles()
+            if styles:
+                st_names = ", ".join(st["name"] for st in styles[:8])
+                sys_parts.append(f"ESTILOS SALVOS DO USUÁRIO: {st_names}")
+
+        if intent_set & {"save_client", "list_clients", "create_proposal", "prospect_pack"}:
             clients = self.memory.list_clients()
             if clients:
                 c_lines = [f"- {c['name']} ({c['business']}) R${c['price']:.0f} [{c['status']}]" for c in clients[:6]]
@@ -1051,14 +1410,14 @@ class JarvisAgent:
 
         if ocr_text:
             user_content = (
-                f"TEXTO EXTRAÍDO DE PRINTS (OCR):\n{ocr_text[:2200]}\n\n"
+                f"TEXTO EXTRAÍDO DE PRINTS/PDF (OCR):\n{ocr_text[:2400]}\n\n"
                 f"PEDIDO DO USUÁRIO: {user_message}\n"
                 "Retorne APENAS o JSON da ferramenta."
             )
             max_tokens = 1100
         else:
             user_content = f"PEDIDO DO USUÁRIO: {user_message}\nRetorne APENAS o JSON da ferramenta."
-            max_tokens = 420 if primary_intent == "create_studio_site" else 360
+            max_tokens = 520 if (len(intents) > 1 or primary_intent == "create_studio_site") else 380
 
         messages.append({"role": "user", "content": user_content})
 
@@ -1096,12 +1455,13 @@ class JarvisAgent:
             else:
                 raise
 
-        action = self._extract_action(raw_out, default_tool=primary_intent)
-        if action and action.get("tool") in TOOL_SCHEMAS:
-            return action
-        if action and action.get("tool") in ("create_site", "update_site"):
-            return action
-        return self._build_fallback_action(primary_intent, user_message)
+        valid_tools = set(TOOL_SCHEMAS.keys()) | {"create_site", "update_site"}
+        parsed_actions = [a for a in self._extract_actions(raw_out, default_tool=primary_intent) if a.get("tool") in valid_tools]
+        if parsed_actions:
+            return parsed_actions
+
+        fb = self._build_fallback_action(primary_intent, user_message)
+        return [fb] if fb else []
 
     # ---- Auto-resumo econômico em segundo plano ----
 
@@ -1181,7 +1541,7 @@ class JarvisAgent:
             emit({"type": "done"})
             return
 
-        # 2. Analisa intenção: Modo Ação (Super Studio / CRM / GitHub) vs Modo Conversa
+        # 2. Analisa intenção: Modo Ação (Super Studio / CRM / GitHub / Prospecção) vs Modo Conversa
         recent = self.memory.get_recent_messages(session_id, limit=4)
         recent_ids = [m["id"] for m in recent]
         proj_list = self.projects.list_projects()
@@ -1190,32 +1550,47 @@ class JarvisAgent:
 
         self.memory.add_message(session_id, "user", user_message)
 
-        # ---- CAMINHO A: MODO AÇÃO JSON GARANTIDO (NUNCA VAZA HTML!) ----
+        # ---- CAMINHO A: MODO AÇÃO JSON GARANTIDO (SINGLE + MULTI-AÇÕES, NUNCA VAZA HTML!) ----
         if intents:
             emit({
                 "type": "status",
                 "state": "thinking",
-                "message": "Escolhendo arquitetura, cores e blocos no Studio...",
+                "message": "Analisando pedido com Visão Raio-X no Super Studio Neural...",
                 "step": f"{self.model_name} → Super Studio",
             })
             try:
-                action = self._call_llm_json_action(intents, user_message, proj_list, ocr_text, recent)
+                actions = self._call_llm_json_action(intents, user_message, proj_list, ocr_text, recent)
             except urllib.error.URLError:
                 raise
             except Exception:
-                action = self._build_fallback_action(intents[0], user_message)
+                fb = self._build_fallback_action(intents[0], user_message)
+                actions = [fb] if fb else []
 
-            if not action:
-                action = self._build_fallback_action(intents[0], user_message)
+            if not actions:
+                fb = self._build_fallback_action(intents[0], user_message)
+                actions = [fb] if fb else []
 
-            if action:
-                try:
-                    reply = self._execute_action(action, user_message, emit)
-                except Exception as exc:
-                    reply = f"⚠️ Erro ao executar no Super Studio: {exc}"
-                if reply:
-                    emit({"type": "token", "content": reply})
-                    self.memory.add_message(session_id, "assistant", reply)
+            if actions:
+                replies: List[str] = []
+                total_acts = len(actions)
+                for idx, act in enumerate(actions, start=1):
+                    if total_acts > 1:
+                        emit({
+                            "type": "status",
+                            "state": "working",
+                            "message": f"Executando etapa {idx}/{total_acts}...",
+                            "step": f"Multi-Ação {idx}/{total_acts}",
+                        })
+                    try:
+                        r = self._execute_action(act, user_message, emit)
+                        if r:
+                            replies.append(r)
+                    except Exception as exc:
+                        replies.append(f"⚠️ Erro na etapa {idx} (`{act.get('tool', '?')}`): {exc}")
+                combined = "\n\n---\n\n".join(replies) if len(replies) > 1 else (replies[0] if replies else "")
+                if combined:
+                    emit({"type": "token", "content": combined})
+                    self.memory.add_message(session_id, "assistant", combined)
                     self._schedule_auto_summary(session_id)
                 emit({"type": "done"})
                 return

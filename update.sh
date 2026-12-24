@@ -59,12 +59,15 @@ main() {
   if [ "$IS_TERMUX" = true ]; then
     BIN_DIR="${PREFIX}/bin"
 
-    echo -e "${CYAN}[2/4] Verificando ferramentas (gh, tesseract PT-BR)...${NC}"
+    echo -e "${CYAN}[2/4] Verificando ferramentas (gh, tesseract PT-BR, poppler PDF)...${NC}"
     if ! command -v gh >/dev/null 2>&1; then
       pkg install -y gh
     fi
     if ! command -v tesseract >/dev/null 2>&1; then
       pkg install -y tesseract
+    fi
+    if ! command -v pdftotext >/dev/null 2>&1; then
+      pkg install -y poppler || true
     fi
     local TESS_DIR="${PREFIX}/share/tessdata"
     mkdir -p "${TESS_DIR}"
@@ -142,15 +145,16 @@ EOF
   chmod +x "${BIN_DIR}/jarvis-github"
 
   echo ""
-  echo -e "${GREEN}==========================================================${NC}"
-  echo -e "${GREEN}   J.A.R.V.I.S. ATUALIZADO — MODO TURBO (QWEN 3.5 2B)!    ${NC}"
-  echo -e "${GREEN}==========================================================${NC}"
+  echo -e "${GREEN}=============================================================${NC}"
+  echo -e "${GREEN}  J.A.R.V.I.S. ATUALIZADO — FASE 5 (SUPER STUDIO NEURAL)!   ${NC}"
+  echo -e "${GREEN}=============================================================${NC}"
   echo -e "Novidades ativadas:"
-  echo -e "  • Novo Cérebro Rápido: Qwen 3.5 2B (Q4_K_M ~1.28 GB) + limpeza do 8B"
-  echo -e "  • Motor acelerado (Prompt Cache + Multi-thread Prefill + Atalhos 0s)"
-  echo -e "  • Prompt enxuto + Ferramentas sob demanda + Auto-reparo de JSON"
-  echo -e "  • Microfone com transcrição ao vivo + Voz PT-BR corrigida no Android"
-  echo -e "  • Super Studio v2 completo (21 nichos, 36 blocos, Fotos, Propostas, CRM)"
+  echo -e "  • Cérebro Neural: Raio-X da página + Edição Universal + Multi-Ações"
+  echo -e "  • 4 Motores de Geometria CSS + Tema Claro/Escuro + Estilos Próprios"
+  echo -e "  • Leitor de Link (URL -> Studio) + Leitor de PDF no OCR"
+  echo -e "  • 50 Blocos & 16 Arquiteturas: Monte o Seu, Pix EMV, Fidelidade,"
+  echo -e "    Roleta, Quiz, Simuladores, Agenda Pro, Recibo PDF, Área VIP, Multi-Abas"
+  echo -e "  • Kit Agência: Placa de Mesa QR (PNG HD) + Pacote de Prospecção em 1 comando"
   echo ""
   echo -e "Digite ${CYAN}jarvis${NC} para iniciar!"
   echo ""

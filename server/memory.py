@@ -103,6 +103,15 @@ class MemoryStore:
                     updated_at TEXT NOT NULL
                 )
             """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS custom_styles (
+                    name TEXT PRIMARY KEY,
+                    art_style TEXT NOT NULL DEFAULT 'food_vibrante',
+                    design_engine TEXT NOT NULL DEFAULT 'default',
+                    theme_json TEXT NOT NULL DEFAULT '{}',
+                    updated_at TEXT NOT NULL
+                )
+            """)
 
             # Tenta habilitar FTS5 (busca textual super rápida). Se não houver suporte na build, usa fallback LIKE.
             try:
@@ -451,17 +460,83 @@ class MemoryStore:
             "mrr_total": round(mrr_total, 2),
         }
 
+    # ---- Camada 5: Estilos Próprios Salvos ("Ensinar o Jarvis") ----
+
+    def save_custom_style(self, name: str, art_style: str, design_engine: str, theme: Dict) -> Dict:
+        import json as _json
+        clean_name = re.sub(r"\s+", " ", name.strip())[:60]
+        if not clean_name:
+            raise ValueError("Informe um nome para o estilo.")
+        now = utc_now()
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO custom_styles(name, art_style, design_engine, theme_json, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(name) DO UPDATE SET
+                  art_style=excluded.art_style,
+                  design_engine=excluded.design_engine,
+                  theme_json=excluded.theme_json,
+                  updated_at=excluded.updated_at
+                """,
+                (clean_name.lower(), art_style or "food_vibrante", design_engine or "default", _json.dumps(theme or {}, ensure_ascii=False), now),
+            )
+            conn.commit()
+        return {"name": clean_name.lower(), "art_style": art_style, "design_engine": design_engine, "theme": theme or {}, "updated_at": now}
+
+    def get_custom_style(self, name: str) -> Optional[Dict]:
+        import json as _json
+        needle = re.sub(r"\s+", " ", (name or "").strip().lower())
+        if not needle:
+            return None
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT * FROM custom_styles WHERE name = ?", (needle,)).fetchone()
+            if not row:
+                row = conn.execute("SELECT * FROM custom_styles WHERE name LIKE ? LIMIT 1", (f"%{needle}%",)).fetchone()
+            if not row:
+                return None
+            return {
+                "name": row["name"],
+                "art_style": row["art_style"],
+                "design_engine": row["design_engine"],
+                "theme": _json.loads(row["theme_json"] or "{}"),
+                "updated_at": row["updated_at"],
+            }
+
+    def list_custom_styles(self) -> List[Dict]:
+        import json as _json
+        with self._lock, self._connect() as conn:
+            rows = conn.execute("SELECT * FROM custom_styles ORDER BY updated_at DESC").fetchall()
+            out = []
+            for r in rows:
+                out.append({
+                    "name": r["name"],
+                    "art_style": r["art_style"],
+                    "design_engine": r["design_engine"],
+                    "theme": _json.loads(r["theme_json"] or "{}"),
+                    "updated_at": r["updated_at"],
+                })
+            return out
+
+    def delete_custom_style(self, name: str) -> bool:
+        with self._lock, self._connect() as conn:
+            cur = conn.execute("DELETE FROM custom_styles WHERE name = ?", ((name or "").strip().lower(),))
+            conn.commit()
+            return cur.rowcount > 0
+
     def get_stats(self) -> Dict:
         with self._lock, self._connect() as conn:
             total_msgs = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
             total_facts = conn.execute("SELECT COUNT(*) FROM profile").fetchone()[0]
             total_summaries = conn.execute("SELECT COUNT(*) FROM summaries").fetchone()[0]
             total_clients = conn.execute("SELECT COUNT(*) FROM clients").fetchone()[0]
+            total_styles = conn.execute("SELECT COUNT(*) FROM custom_styles").fetchone()[0]
             return {
                 "total_messages": total_msgs,
                 "total_profile_facts": total_facts,
                 "total_summaries": total_summaries,
                 "total_clients": total_clients,
+                "total_styles": total_styles,
                 "fts_enabled": self._fts_enabled,
                 "db_path": str(self.db_path),
             }

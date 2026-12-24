@@ -1,16 +1,20 @@
-# J.A.R.V.I.S. Mobile — Modo Turbo (Qwen 3.5 2B + Super Studio v2 + Voz + CRM)
+# J.A.R.V.I.S. Mobile — Fase 5 (Super Studio Neural & Fábrica de Sistemas)
 
-Assistente local de IA e estúdio completo de sites rodando no Android via **Termux** (otimizado para Poco M6 Pro 12GB RAM / ARM64):
+Assistente local de IA e estúdio profissional completo rodando 100% no Android via **Termux** (otimizado para Poco M6 Pro 12GB RAM / ARM64):
 
-- **Cérebro Rápido & Inteligente:** `Qwen 3.5 2B` (`Q4_K_M`, ~1,28 GB) com resposta direta (`enable_thinking=False`), reaproveitamento de **KV Cache (`cache_prompt`)**, multi-thread no prefill (`-tb 6`), injeção dinâmica de ferramentas sob demanda, auto-reparo de JSON e **atalhos instantâneos (0s)** para comandos diretos.
-- **Voz Completa (Escuta + Fala PT-BR):** microfone com transcrição ao vivo na caixa de texto, diagnóstico claro de permissões no Android Chrome, síntese de voz `pt-BR` destravada por toque e **Modo Conversa Livre** contínuo com Orbe 3D Holográfico.
-- **Fotos Reais & Logo + Desfazer Versão:** envie logo, foto de capa, fotos de cada prato e fotos Antes/Depois direto da galeria do celular (com compressão automática leve) + botão **↶ Desfazer** (últimas 10 versões).
-- **Super Studio v2 Multi-Skill (9 Arquiteturas × 21 Nichos × 36+ Blocos):**
-  - Cardápio Pro com **Pizza Meio-a-Meio** e **Cupons de Desconto** (`PRIMEIRA10`, `FRETEGRATIS`), categorias/submenus, 4 layouts e carrinho completo pro WhatsApp.
-  - **Slider Antes e Depois interativo**, **Convite Digital Interativo (RSVP + Contagem Regressiva)**, **Contador Regressivo de Promoção** e **Botão Compartilhar Nativo**.
-  - **21 Nichos com copy real:** Hamburgueria, Pizzaria, Açaí, Sushi, Cafeteria/Doceria, Barbearia, Clínica, Academia/Personal, Advocacia, Imobiliária, Moda/Varejo, Tech/SaaS, Oficina, Pet Shop, Assistência de Celular, Estética/Cílios/Unhas, Fotógrafo, Eventos/Convites, Reformas, Suplementos Fit e Negócios Gerais.
-- **Jarvis Sócio Comercial:** **Gerador de Proposta Comercial** (página + link do protótipo + mensagem pronta pro WhatsApp) + **Mini-CRM de Clientes** no SQLite (acessível no chat e na aba **Clientes** dentro do botão do Cérebro).
-- **Leitor de Prints (OCR Offline PT-BR)** + **Link Personalizado, QR Code, Exportação ZIP e GitHub Pages**.
+- **Cérebro Neural (`Qwen 3.5 2B Q4_K_M`, ~1,28 GB):**
+  - **Visão Raio-X da Página:** enxerga a estrutura numerada de seções, tema e itens do projeto ativo para edições cirúrgicas universais (editar qualquer seção, subir/descer/reordenar blocos, remover por índice ou nome).
+  - **Multi-Ações em 1 Frase:** executa múltiplas ferramentas em sequência num único comando (`{"actions": [...]}`).
+  - **JSON Garantido + Autocrítica Visual + Atalhos 0s + KV Cache (`cache_prompt`)** — nunca vaza código HTML no chat.
+- **4 Motores de Geometria CSS + DNA de Agência:**
+  - `neobrutalism`, `glass3d`, `editorial_luxo`, `cyber_hud` + alternador **Modo Claro/Escuro** para o visitante.
+  - **Salvar Estilo Próprio** na Super Memória SQLite (`salva esse estilo como...` / `aplica meu estilo...` / `meus estilos`).
+  - **Leitor de Link (`URL → Super Studio`):** cole um Linktree, Instabio ou site antigo para recriar em versão Pro.
+- **50 Blocos & 16 Arquiteturas × 21 Nichos (100% Responsivo 320px–4K):**
+  - **Comércio Pro:** `Monte o Seu` passo-a-passo, `Catálogo com Filtros & Comparador (até 3 itens)`, **Pix Copia-e-Cola EMV (CRC16) + QR Pix**, **Taxa de Entrega por Bairro**, **Horário Inteligente (Aberto/Fechado em tempo real)** e **Cartão Fidelidade Digital**.
+  - **Conversão & Conteúdo:** `Roleta de Descontos`, `Quiz / Funil de Diagnóstico`, `Calculadora / Simulador ao Vivo`, `Prova Social (Toast)`, `Galeria Lightbox + Vídeo`, `Blog / Portal`, `Linha do Tempo`, `Agendamento Pro (+ Google Calendar)`, `Lista de Presentes via Pix`, `BioLink Multimídia`.
+  - **Mini-Sistemas & Kit Agência:** `Gerador de Recibo / Orçamento PDF`, `Trabalhe Conosco (Triagem)`, **Dashboard com exportação CSV/PDF**, **Área VIP com Senha/PIN**, **Site Multi-Abas SPA**, **Leitor de PDF no OCR**, **Gerador de Placa de Mesa com QR Code (PNG HD)** e **Pacote de Prospecção em 1 Comando** (Demo + GitHub Pages + Proposta + 3 Scripts WhatsApp + Mini-CRM).
+- **Voz Completa (PT-BR) + Orbe 3D Holográfico + Fotos Reais + Desfazer (10 versões) + Mini-CRM + GitHub Pages + Exportação ZIP.**
 
 ---
 
@@ -19,14 +23,7 @@ Assistente local de IA e estúdio completo de sites rodando no Android via **Ter
 Aperte **`Ctrl + C`** se o Jarvis estiver rodando e rode:
 
 ```bash
-git -C ~/jarvis_mobile pull --ff-only && jarvis-update
+jarvis-update
 ```
 
-Ele vai automaticamente:
-1. Baixar o código novo (Turbo + Voz Corrigida).
-2. Baixar o **`Qwen3.5-2B-Q4_K_M.gguf`** (~1,28 GB, com retomada automática se a internet cair).
-3. Validar que o download está 100% íntegro e **apagar automaticamente os modelos antigos (`Qwen3-8B` / `Qwen 2.5 3B`)**, liberando até ~4 GB no celular!
-
-*(Nas próximas atualizações, apenas `jarvis-update` já se atualiza e reinicia sozinho!)*
-
-Depois é só rodar **`jarvis`** e abrir **http://localhost:8000** no **Google Chrome**!
+Depois é só digitar **`jarvis`** e abrir **http://localhost:8000** no **Google Chrome**!
