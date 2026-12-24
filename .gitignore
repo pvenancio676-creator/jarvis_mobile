@@ -1,0 +1,12 @@
+# Modelos locais (arquivos grandes GGUF)
+models/*.gguf
+*.gguf
+
+# Build local do llama.cpp
+llama.cpp/
+
+# Logs e cache Python
+__pycache__/
+*.pyc
+*.log
+.jarvis_write_test
