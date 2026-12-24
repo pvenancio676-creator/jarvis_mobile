@@ -22,7 +22,7 @@ Assistente local de IA otimizado para rodar no Android via **Termux** (testado p
 Cole este comando no Termux:
 
 ```bash
-pkg update -y && pkg install -y git && git clone https://github.com/pvenancio676-creator/jarvis_mobile.git ~/jarvis_mobile && bash ~/jarvis_mobile/install.sh
+pkg update -y && DEBIAN_FRONTEND=noninteractive pkg upgrade -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" && pkg install -y git && git clone https://github.com/pvenancio676-creator/jarvis_mobile.git ~/jarvis_mobile && bash ~/jarvis_mobile/install.sh
 ```
 
 ### Opção B — Baixando o ZIP pelo navegador do celular

@@ -48,9 +48,10 @@ else
 fi
 
 # 2. Pacotes base
-echo -e "${CYAN}[2/5] Instalando dependências base...${NC}"
+echo -e "${CYAN}[2/5] Atualizando sistema e instalando dependências base...${NC}"
 if [ "$IS_TERMUX" = true ]; then
-  yes | pkg update -y || pkg update -y
+  pkg update -y
+  DEBIAN_FRONTEND=noninteractive pkg upgrade -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold"
   pkg install -y git python curl wget
 else
   echo -e "${YELLOW}>> Certifique-se de ter git, python3, curl, cmake e g++/clang instalados.${NC}"
