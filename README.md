@@ -18,16 +18,12 @@ Assistente local de IA otimizado para rodar no Android via **Termux** (testado p
 
 ## Instalação Rápida (1 comando no Termux)
 
-Como este repositório é **privado**, existem 2 formas simples de instalar:
-
 ### Opção A — Direto do GitHub (Recomendado, permite atualizar com `jarvis-update`)
 Cole este comando no Termux:
 
 ```bash
-pkg update -y && pkg install -y git gh && gh auth login -p https -w && gh repo clone pvenancio676-creator/jarvis_mobile ~/jarvis_mobile && bash ~/jarvis_mobile/install.sh
+pkg update -y && pkg install -y git && git clone https://github.com/pvenancio676-creator/jarvis_mobile.git ~/jarvis_mobile && bash ~/jarvis_mobile/install.sh
 ```
-
-> Durante o `gh auth login`, o Termux vai mostrar um código de 8 dígitos e abrir o navegador para você confirmar seu login no GitHub. Depois disso ele clona e instala tudo sozinho!
 
 ### Opção B — Baixando o ZIP pelo navegador do celular
 1. No Chrome do celular, abra o repositório no GitHub, toque em **Code → Download ZIP**.
