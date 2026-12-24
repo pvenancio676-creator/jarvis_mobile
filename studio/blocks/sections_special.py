@@ -93,8 +93,8 @@ def render_special_block(
         dress_code = html.escape(str(data.get("dress_code") or "Traje Esporte Fino"))
         gift_info = html.escape(str(data.get("gift_info") or "Sua presença é o nosso maior presente!"))
         maps_q = urllib.parse.quote(str(data.get("location") or blueprint.get("name") or "Evento"))
-        wa_js = json.dumps(str(blueprint.get("whatsapp") or ""))
-        ev_name_js = json.dumps(str(blueprint.get("name") or "Evento"))
+        wa_js = json.dumps(str(blueprint.get("whatsapp") or "")).replace("</", "<\\/")
+        ev_name_js = json.dumps(str(blueprint.get("name") or "Evento")).replace("</", "<\\/")
 
         b_html = f"""
 <section class="section" id="convite">

@@ -171,8 +171,8 @@ def render_hero(
 </section>"""
 
     elif block_id == "hero_lead_capture":
-        wa_num = json.dumps(str(blueprint.get("whatsapp") or ""))
-        b_name = json.dumps(str(blueprint.get("name") or "Empresa"))
+        wa_num = json.dumps(str(blueprint.get("whatsapp") or "")).replace("</", "<\\/")
+        b_name = json.dumps(str(blueprint.get("name") or "Empresa")).replace("</", "<\\/")
         h_html = f"""
 <section class="section hero-section hero-split">
   <div class="container hero-split-grid">

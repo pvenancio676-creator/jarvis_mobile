@@ -288,8 +288,8 @@ def render_marketing_block(
         slots = data.get("slots") if isinstance(data.get("slots"), list) and data.get("slots") else ["09:00", "10:30", "14:00", "16:00", "18:30"]
         opts = "".join(f'<option value="{html.escape(str(s))}">{html.escape(str(s))}</option>' for s in services)
         slot_btns = "".join(f'<button type="button" class="slot-pill{" active" if i==0 else ""}" data-slot="{html.escape(str(s))}">{html.escape(str(s))}</button>' for i, s in enumerate(slots))
-        wa_js = json.dumps(str(blueprint.get("whatsapp") or ""))
-        name_js = json.dumps(str(blueprint.get("name") or "Equipe"))
+        wa_js = json.dumps(str(blueprint.get("whatsapp") or "")).replace("</", "<\\/")
+        name_js = json.dumps(str(blueprint.get("name") or "Equipe")).replace("</", "<\\/")
         b_html = f"""
 <section class="section" id="agendamento">
   <div class="container">

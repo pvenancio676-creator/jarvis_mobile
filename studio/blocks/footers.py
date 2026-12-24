@@ -58,7 +58,7 @@ def render_footer(
     <div>
       <h4>Atendimento</h4>
       <p class="foot-desc">Tire dúvidas ou faça seu pedido direto pelo WhatsApp.</p>
-      <a class="btn btn-primary btn-sm" style="margin-top:10px;" href="https://wa.me/{wa}" target="_blank" rel="noopener">📲 Chamar no WhatsApp</a>
+      <a class="btn btn-primary btn-sm" style="margin-top:10px;" href="{f'https://wa.me/{wa}' if wa else 'https://wa.me/?text=Ol%C3%A1!%20Gostaria%20de%20mais%20informa%C3%A7%C3%B5es.'}" target="_blank" rel="noopener">📲 Chamar no WhatsApp</a>
     </div>
   </div>
   <div class="container foot-bottom">

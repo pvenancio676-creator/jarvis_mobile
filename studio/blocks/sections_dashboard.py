@@ -80,7 +80,7 @@ def render_dashboard_block(
             {"label": "Instagram", "value": 28},
             {"label": "Indicação", "value": 18},
         ]
-        chart_cfg = json.dumps({"bar": bar_data, "donut": donut_data}, ensure_ascii=False)
+        chart_cfg = json.dumps({"bar": bar_data, "donut": donut_data}, ensure_ascii=False).replace("</", "<\\/")
         b_html = f"""
 <section class="section compact-sec" id="graficos">
   <div class="container">
@@ -108,17 +108,19 @@ def render_dashboard_block(
 (function initEvilCharts() {
   const el = document.getElementById("studioChartData");
   if (!el) return;
+  const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
   const data = JSON.parse(el.textContent || "{}");
   const barWrap = document.getElementById("evilBarChart");
   if (barWrap && Array.isArray(data.bar)) {
     const maxV = Math.max(...data.bar.map((d) => Number(d.value) || 0), 1);
     barWrap.innerHTML = data.bar.map((d) => {
-      const pct = Math.max(8, Math.round(((Number(d.value) || 0) / maxV) * 100));
+      const val = Number(d.value) || 0;
+      const pct = Math.max(8, Math.round((val / maxV) * 100));
       return `
-        <div class="ebar-col" title="${d.label}: ${d.value}">
-          <span class="ebar-val">${d.value}</span>
+        <div class="ebar-col" title="${esc(d.label)}: ${val}">
+          <span class="ebar-val">${val}</span>
           <div class="ebar-track"><div class="ebar-fill" style="height:${pct}%"></div></div>
-          <span class="ebar-lbl">${d.label}</span>
+          <span class="ebar-lbl">${esc(d.label)}</span>
         </div>`;
     }).join("");
   }
@@ -138,7 +140,7 @@ def render_dashboard_block(
     }).join("") + `<text x="80" y="85" text-anchor="middle" fill="var(--text)" font-size="18" font-weight="800">${total}</text>`;
     legend.innerHTML = data.donut.map((d, i) => {
       const pct = Math.round(((Number(d.value) || 0) / total) * 100);
-      return `<div class="dl-row"><span class="dl-dot" style="background:${colors[i % colors.length]}"></span><span>${d.label}</span><strong>${pct}%</strong></div>`;
+      return `<div class="dl-row"><span class="dl-dot" style="background:${colors[i % colors.length]}"></span><span>${esc(d.label)}</span><strong>${pct}%</strong></div>`;
     }).join("");
   }
 })();

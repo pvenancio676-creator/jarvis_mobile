@@ -103,8 +103,11 @@ class JarvisHandler(BaseHTTPRequestHandler):
 
     def send_sse(self, payload: dict):
         chunk = f"data: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8")
-        self.wfile.write(chunk)
-        self.wfile.flush()
+        try:
+            self.wfile.write(chunk)
+            self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -354,6 +357,12 @@ class JarvisHandler(BaseHTTPRequestHandler):
             except ValueError:
                 deleted = False
             self.send_json({"ok": deleted, "clients": MEMORY.list_clients(), "summary": MEMORY.get_crm_summary()})
+            return
+
+        if path.startswith("/api/projects/"):
+            slug = urllib.parse.unquote(path[len("/api/projects/"):]).strip("/")
+            deleted = PROJECTS.delete_project(slug)
+            self.send_json({"ok": deleted, "projects": PROJECTS.list_projects()})
             return
 
         self.send_error(HTTPStatus.NOT_FOUND, "Rota não encontrada")

@@ -393,7 +393,11 @@ class JarvisAgent:
             "site", "cardapio", "landing", "pagina", "portfolio", "catalogo", "convite",
             "biolink", "link na bio", "dashboard", "loja", "hamburgueria", "pizzaria",
             "acai", "sushi", "barbearia", "clinica", "academia", "estetica", "pet shop",
-            "oficina", "imobiliaria", "advocacia", "doceria", "cafeteria", "print", "ocr",
+            "oficina", "imobiliaria", "advocacia", "advogado", "dentista", "personal",
+            "nutricionista", "salao", "manicure", "doceria", "cafeteria", "restaurante",
+            "lanchonete", "padaria", "marmitaria", "churrascaria", "sorveteria", "mecanica",
+            "construtora", "fotografo", "fotografia", "evento", "casamento", "aniversario",
+            "print", "ocr",
         )
         if has_ocr or (has_any(create_verbs) and has_any(site_nouns)):
             if "create_proposal" not in intents or has_any(("site", "cardapio", "landing", "convite", "catalogo", "print")):
@@ -404,12 +408,15 @@ class JarvisAgent:
             "muda", "mudar", "mude", "altera", "alterar", "altere", "troca", "trocar", "troque",
             "edita", "editar", "edite", "atualiza", "atualizar", "adiciona", "adicionar", "adicione",
             "coloca", "colocar", "coloque", "remove", "remover", "tira", "tirar", "deixa", "deixar",
+            "ativa", "ativar", "desativa", "desativar", "liga", "desliga",
             "aumenta", "diminui", "corrige", "corrigir",
         )) and has_any((
-            "cor", "cores", "preco", "valor", "fundo", "layout", "modo claro", "modo escuro",
+            "cor", "cores", "preco", "valor", "fundo", "background", "layout", "modo claro", "modo escuro",
             "dark", "light", "antes e depois", "contador", "cupom", "borda", "meio a meio",
             "primeiro", "segundo", "terceiro", "ultimo", "item", "secao", "bloco", "tagline",
-            "slogan", "titulo", "whatsapp", "site", "cardapio", "projeto", "nome", "fonte", "pizza", "burger", "lanche", "prato",
+            "slogan", "titulo", "whatsapp", "site", "cardapio", "projeto", "nome", "fonte",
+            "som", "sons", "animacao", "grade", "lista", "carrossel", "editorial",
+            "pizza", "burger", "lanche", "prato", "bebida", "acai", "sushi", "entrega", "taxa",
         )):
             add("edit_studio_site")
 
@@ -442,38 +449,32 @@ class JarvisAgent:
     # ---- Enriquecimento Inteligente & Fallback Determinístico para Super Studio v2 ----
 
     def _enrich_studio_args(self, tool: str, args: Dict[str, Any], user_message: str) -> Dict[str, Any]:
-        """Garante que cores, nicho, arquitetura e nome pedidos pelo usuário sejam 100% aplicados."""
+        """Garante que cores, nicho, arquitetura, layout, efeitos e valores pedidos sejam 100% aplicados."""
         enriched = dict(args or {})
         color_hints = _extract_colors_from_prompt(user_message)
+        norm_msg = _norm_cmd(user_message)
 
         if tool in ("create_studio_site", "create_site"):
             detected = detect_skills_from_text(user_message)
 
-            # Aplica cores explícitas pedidas pelo usuário (ex: preto, vermelho e dourado)
             if color_hints.get("mode"):
                 enriched["mode"] = color_hints["mode"]
             if color_hints.get("bg_color"):
                 enriched["bg_color"] = color_hints["bg_color"]
-            if color_hints.get("primary_color") and not enriched.get("primary_color"):
-                enriched["primary_color"] = color_hints["primary_color"]
-            elif color_hints.get("primary_color"):
-                # Se o usuário pediu explicitamente cores específicas, garante fidelidade
+            if color_hints.get("primary_color"):
                 enriched["primary_color"] = color_hints["primary_color"]
             if color_hints.get("secondary_color"):
                 enriched["secondary_color"] = color_hints["secondary_color"]
 
-            # Garante nicho e arquitetura coerentes com o pedido atual (impede contaminação de projetos antigos!)
-            if not enriched.get("niche") or (detected["niche"] != "geral" and enriched.get("niche") != detected["niche"]):
+            if not enriched.get("niche") or (detected["niche"] != "geral_negocios" and enriched.get("niche") != detected["niche"]):
                 enriched["niche"] = detected["niche"]
             if not enriched.get("architecture"):
                 enriched["architecture"] = detected["architecture"]
             if not enriched.get("art_style"):
                 enriched["art_style"] = detected["art_style"]
 
-            # Impede que o modelo copie o nome de outro nicho antigo (ex: "Brasa Burger" numa pizzaria)
             raw_name = str(enriched.get("name") or "").strip()
             norm_name = _norm_cmd(raw_name)
-            norm_msg = _norm_cmd(user_message)
             stale_mismatch = (
                 not raw_name
                 or norm_name in ("novo projeto", "minha marca", "nome", "nome criativo da marca")
@@ -484,15 +485,57 @@ class JarvisAgent:
                 enriched["name"] = _extract_brand_name_from_prompt(user_message, enriched["niche"])
 
         elif tool in ("edit_studio_site", "update_site"):
-            # Se o usuário pediu mudança de cores e o modelo omitiu alguma, preenche
             if color_hints.get("mode") and not enriched.get("mode"):
                 enriched["mode"] = color_hints["mode"]
-            if color_hints.get("bg_color") and not enriched.get("bg_color") and "fundo" in _norm_cmd(user_message):
+            if color_hints.get("bg_color") and not enriched.get("bg_color") and ("fundo" in norm_msg or "preto" in norm_msg or "branco" in norm_msg):
                 enriched["bg_color"] = color_hints["bg_color"]
             if color_hints.get("primary_color") and not enriched.get("primary_color"):
                 enriched["primary_color"] = color_hints["primary_color"]
             if color_hints.get("secondary_color") and not enriched.get("secondary_color"):
                 enriched["secondary_color"] = color_hints["secondary_color"]
+
+            # Efeitos sonoros explícitos
+            if "som" in norm_msg or "sons" in norm_msg:
+                if any(w in norm_msg for w in ("desativa", "desliga", "tira", "remove", "sem som")):
+                    enriched["sound_fx"] = False
+                elif any(w in norm_msg for w in ("ativa", "liga", "coloca", "com som")):
+                    enriched["sound_fx"] = True
+
+            # Layouts de cardápio explícitos
+            if not enriched.get("menu_layout"):
+                if "grade" in norm_msg:
+                    enriched["menu_layout"] = "grade_visual"
+                elif "carrossel" in norm_msg:
+                    enriched["menu_layout"] = "carrossel_destaques"
+                elif "editorial" in norm_msg:
+                    enriched["menu_layout"] = "editorial_fino"
+                elif "ifood" in norm_msg or "lista" in norm_msg:
+                    enriched["menu_layout"] = "lista_ifood"
+
+            # Backgrounds explícitos
+            if not enriched.get("background_fx"):
+                for kw, bg_id in (
+                    ("aurora", "aurora"), ("particula", "particles"), ("grid", "grid_neon"),
+                    ("onda", "waves"), ("waves", "waves"), ("mesh", "mesh"),
+                    ("spotlight", "spotlight"), ("liquid", "liquid_glass"), ("limpo", "clean"),
+                ):
+                    if kw in norm_msg:
+                        enriched["background_fx"] = bg_id
+                        break
+
+            # Seções especiais solicitadas diretamente
+            if not enriched.get("add_section"):
+                if "antes e depois" in norm_msg and any(w in norm_msg for w in ("adiciona", "coloca", "inclui", "bota")):
+                    enriched["add_section"] = {"block": "before_after", "data": {"title": "Veja a Transformação"}}
+                elif "contador" in norm_msg and any(w in norm_msg for w in ("adiciona", "coloca", "inclui", "bota")):
+                    enriched["add_section"] = {"block": "countdown_offer", "data": {"title": "Oferta por Tempo Limitado"}}
+
+        elif tool == "create_proposal":
+            if not enriched.get("price"):
+                pm = re.search(r"(?:r\$\s*)?(\d{2,5}(?:[.,]\d{2})?)\s*(?:reais)?", user_message, flags=re.IGNORECASE)
+                if pm:
+                    val = pm.group(1).replace(".", ",")
+                    enriched["price"] = f"R$ {val}" if "," in val else f"R$ {val},00"
 
         return enriched
 

@@ -148,7 +148,7 @@ def render_menu_pro(
         "categories": categories_order,
         "subcatsByCat": subcats_by_cat,
         "items": normalized_items,
-    }, ensure_ascii=False)
+    }, ensure_ascii=False).replace("</", "<\\/")
 
     status_pill = (
         '<span class="tag-pill green">● Aberto agora</span>'
@@ -1034,7 +1034,11 @@ def render_menu_pro(
     if (modalHalfToggle && modalHalfToggle.checked && modalHalfSelect.value) {
       const other = items.find((x) => x.id === modalHalfSelect.value);
       if (other) {
-        const p2 = other.price;
+        let p2 = other.price;
+        if (varChecked && Array.isArray(other.variants) && other.variants.length) {
+          const matchVar = other.variants.find((v) => String(v.name).toLowerCase() === String(varChecked.value).toLowerCase());
+          if (matchVar) p2 = Number(matchVar.price) || p2;
+        }
         base = CFG.halfRule === "avg" ? (base + p2) / 2 : Math.max(base, p2);
       }
     }
@@ -1255,7 +1259,20 @@ def render_menu_pro(
       if (other) itemTitle = `½ ${currentItem.name} + ½ ${other.name}`;
     }
 
-    cart.push({ id: currentItem.id, name: itemTitle, variant, addons, note, qty: modalQty, unitPrice });
+    const addonsKey = [...addons].sort().join("|");
+    const existing = cart.find(
+      (c) =>
+        c.id === currentItem.id &&
+        c.name === itemTitle &&
+        c.variant === variant &&
+        [...c.addons].sort().join("|") === addonsKey &&
+        c.note === note
+    );
+    if (existing) {
+      existing.qty += modalQty;
+    } else {
+      cart.push({ id: currentItem.id, name: itemTitle, variant, addons, note, qty: modalQty, unitPrice });
+    }
     updateCartUI();
     closeItemModal();
     if (window.studioSound) window.studioSound("add");

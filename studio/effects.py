@@ -149,6 +149,8 @@ def render_background_layer(theme: Dict) -> Tuple[str, str, str]:
   resize();
   window.addEventListener("resize", resize);
   function draw() {
+    requestAnimationFrame(draw);
+    if (document.hidden) return;
     ctx.clearRect(0, 0, w, h);
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
@@ -172,7 +174,6 @@ def render_background_layer(theme: Dict) -> Tuple[str, str, str]:
         }
       }
     }
-    requestAnimationFrame(draw);
   }
   if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) draw();
 })();
@@ -320,8 +321,16 @@ def render_motion_and_sound(theme: Dict) -> Tuple[str, str]:
 
     js = f"""
 (function initStudioMotionAndSound() {{
-  // 1. Scroll Reveal with Stagger
+  // 1. Scroll Reveal with Stagger (garante visibilidade até em cards altos no celular)
   const revealEls = document.querySelectorAll("[data-reveal]");
+  const revealVisibleNow = () => {{
+    const vh = window.innerHeight || 800;
+    revealEls.forEach((el) => {{
+      if (el.classList.contains("revealed")) return;
+      const r = el.getBoundingClientRect();
+      if (r.top < vh + 60 && r.bottom > -40) el.classList.add("revealed");
+    }});
+  }};
   if ("IntersectionObserver" in window) {{
     const io = new IntersectionObserver((entries) => {{
       entries.forEach((entry) => {{
@@ -330,8 +339,10 @@ def render_motion_and_sound(theme: Dict) -> Tuple[str, str]:
           io.unobserve(entry.target);
         }}
       }});
-    }}, {{ threshold: 0.08, rootMargin: "0px 0px -24px 0px" }});
+    }}, {{ threshold: 0.01, rootMargin: "0px 0px 60px 0px" }});
     revealEls.forEach((el) => io.observe(el));
+    revealVisibleNow();
+    setTimeout(revealVisibleNow, 700);
   }} else {{
     revealEls.forEach((el) => el.classList.add("revealed"));
   }}

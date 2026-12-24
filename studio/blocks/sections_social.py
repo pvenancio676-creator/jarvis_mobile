@@ -256,7 +256,7 @@ def render_social_block(
         <h3>📍 Endereço & Contato</h3>
         <p class="loc-addr">{address}</p>
         <div class="hero-actions" style="margin-top:16px;">
-          <a class="btn btn-primary btn-sm" href="https://wa.me/{wa}" target="_blank" rel="noopener">📲 WhatsApp</a>
+          <a class="btn btn-primary btn-sm" href="{f'https://wa.me/{wa}' if wa else 'https://wa.me/?text=Ol%C3%A1!%20Gostaria%20de%20mais%20informa%C3%A7%C3%B5es.'}" target="_blank" rel="noopener">📲 WhatsApp</a>
           <a class="btn btn-outline btn-sm" href="https://www.google.com/maps/search/?api=1&query={maps_q}" target="_blank" rel="noopener">🗺️ Abrir no Maps</a>
         </div>
       </div>

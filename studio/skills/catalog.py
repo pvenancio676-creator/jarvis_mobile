@@ -768,7 +768,7 @@ def _build_default_sections(
         wa_digits = re.sub(r"\D+", "", str(raw_args.get("whatsapp") or ""))
         if wa_digits and not wa_digits.startswith("55") and len(wa_digits) in (10, 11):
             wa_digits = "55" + wa_digits
-        wa_link = f"https://wa.me/{wa_digits}" if wa_digits else "https://wa.me/"
+        wa_link = f"https://wa.me/{wa_digits}" if wa_digits else "https://wa.me/?text=Ol%C3%A1!%20Vim%20pelo%20link%20da%20bio."
         links = raw_args.get("links") if isinstance(raw_args.get("links"), list) and raw_args.get("links") else [
             {"icon": "📲", "label": "Falar no WhatsApp", "sub": "Atendimento rápido agora", "href": wa_link, "highlight": True},
             {"icon": "⭐", "label": "Ver Portfólio & Serviços", "sub": "Conheça nosso trabalho", "href": wa_link},

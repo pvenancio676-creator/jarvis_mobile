@@ -13,6 +13,7 @@ import copy
 import json
 import os
 import re
+import shutil
 import sys
 import unicodedata
 from datetime import datetime, timezone
@@ -573,6 +574,13 @@ class ProjectManager:
             "seo_title": seo_title,
             "seo_description": seo_description,
         })
+
+    def delete_project(self, slug: str) -> bool:
+        proj_dir = self._safe_dir(slug)
+        if not proj_dir.is_dir() or proj_dir == self.projects_dir.resolve():
+            return False
+        shutil.rmtree(proj_dir)
+        return True
 
     def export_zip(self, slug: str) -> bytes:
         proj_dir = self._safe_dir(slug)

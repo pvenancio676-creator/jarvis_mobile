@@ -252,31 +252,57 @@ def contrast_text_for(bg_hex: str) -> str:
     return "#090d16" if lum > 0.48 else "#ffffff"
 
 
+def _shift_hex(hex_color: str, delta: int) -> str:
+    r, g, b = _hex_to_rgb(hex_color)
+    nr = max(0, min(255, r + delta))
+    ng = max(0, min(255, g + delta))
+    nb = max(0, min(255, b + delta))
+    return f"#{nr:02x}{ng:02x}{nb:02x}"
+
+
 def resolve_theme(theme_input: Dict[str, Any], art_style: str = "food_vibrante") -> Dict[str, Any]:
     preset = dict(ART_PRESETS.get(art_style, ART_PRESETS["food_vibrante"]))
     t = theme_input or {}
 
-    mode = str(t.get("mode") or preset["mode"]).lower()
+    custom_bg_raw = t.get("bg_color") or t.get("bg")
+    custom_bg = sanitize_color(custom_bg_raw, "") if custom_bg_raw else ""
+
+    mode = str(t.get("mode") or "").lower()
     if mode not in ("dark", "light"):
-        mode = preset["mode"]
+        if custom_bg:
+            mode = "light" if relative_luminance(custom_bg) > 0.45 else "dark"
+        else:
+            mode = preset["mode"]
 
     primary = sanitize_color(t.get("primary_color") or t.get("primary"), preset["primary"])
     secondary = sanitize_color(t.get("secondary_color") or t.get("secondary"), preset["secondary"])
 
-    if mode == "light" and preset["mode"] == "dark":
-        bg = sanitize_color(t.get("bg_color") or t.get("bg"), "#f8fafc")
+    if custom_bg:
+        bg = custom_bg
+        if mode == "dark":
+            surface = t.get("surface") or _shift_hex(bg, 14)
+            surface_2 = t.get("surface_2") or _shift_hex(bg, 26)
+            text = "#f8fafc"
+            muted = "#a1a1aa"
+        else:
+            surface = t.get("surface") or "#ffffff"
+            surface_2 = t.get("surface_2") or _shift_hex(bg, -10)
+            text = "#0f172a"
+            muted = "#475569"
+    elif mode == "light" and preset["mode"] == "dark":
+        bg = "#f8fafc"
         surface = "#ffffff"
         surface_2 = "#f1f5f9"
         text = "#0f172a"
         muted = "#475569"
     elif mode == "dark" and preset["mode"] == "light":
-        bg = sanitize_color(t.get("bg_color") or t.get("bg"), "#090d16")
+        bg = "#090d16"
         surface = "#131b2e"
         surface_2 = "#1b2640"
         text = "#f8fafc"
         muted = "#94a3b8"
     else:
-        bg = sanitize_color(t.get("bg_color") or t.get("bg"), preset["bg"])
+        bg = preset["bg"]
         surface = t.get("surface") or preset["surface"]
         surface_2 = t.get("surface_2") or preset["surface_2"]
         text = preset["text"]

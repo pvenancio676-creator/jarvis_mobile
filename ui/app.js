@@ -42,6 +42,7 @@
   const btnUndoProject = document.getElementById("btnUndoProject");
   const btnDownloadZip = document.getElementById("btnDownloadZip");
   const btnLinkQr = document.getElementById("btnLinkQr");
+  const btnDeleteProject = document.getElementById("btnDeleteProject");
   const previewToast = document.getElementById("previewToast");
 
   // Photos & Logo Modal
@@ -574,6 +575,7 @@
         btnUndoProject.classList.add("hidden");
         btnLinkQr.classList.add("hidden");
         btnDownloadZip.classList.add("hidden");
+        if (btnDeleteProject) btnDeleteProject.classList.add("hidden");
         return;
       }
 
@@ -582,6 +584,7 @@
       btnPhotosLogo.classList.remove("hidden");
       btnLinkQr.classList.remove("hidden");
       btnDownloadZip.classList.remove("hidden");
+      if (btnDeleteProject) btnDeleteProject.classList.remove("hidden");
       projectsCache.forEach((p) => {
         const opt = document.createElement("option");
         opt.value = p.slug;
@@ -626,6 +629,26 @@
   function closePreview() {
     previewDrawer.classList.remove("open");
     previewDrawer.setAttribute("aria-hidden", "true");
+  }
+
+  async function deleteCurrentProject() {
+    const slug = projectSelect.value;
+    if (!slug) return;
+    const proj = projectsCache.find((p) => p.slug === slug);
+    const label = proj ? proj.name : slug;
+    if (!confirm(`Apagar o projeto "${label}" do seu celular?\n(Isso não apaga se já estiver publicado no GitHub.)`)) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/projects/${encodeURIComponent(slug)}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error("Não foi possível apagar o projeto");
+      previewFrame.src = "about:blank";
+      await loadProjects();
+      showPreviewToast(`🗑️ Projeto "${escapeHtml(label)}" apagado.`);
+    } catch (err) {
+      showPreviewToast(`⚠️ ${escapeHtml(err.message)}`, true);
+    }
   }
 
   async function undoCurrentProject() {
@@ -1339,6 +1362,7 @@
   btnLinkQr.addEventListener("click", openLinkQrModal);
   btnPhotosLogo.addEventListener("click", openPhotosModal);
   btnUndoProject.addEventListener("click", undoCurrentProject);
+  if (btnDeleteProject) btnDeleteProject.addEventListener("click", deleteCurrentProject);
 
   // Photos modal bindings
   btnClosePhotos.addEventListener("click", () => {
