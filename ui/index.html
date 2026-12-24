@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#050a14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>J.A.R.V.I.S. Mobile</title>
+  <title>J.A.R.V.I.S. Mobile • Super Studio</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="stylesheet" href="/style.css" />
@@ -26,7 +26,7 @@
       </div>
 
       <div class="top-actions">
-        <button class="icon-btn" id="btnMemory" title="Super Memória & GitHub" aria-label="Super Memória">
+        <button class="icon-btn" id="btnMemory" title="Super Memória, OCR & GitHub" aria-label="Super Memória">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z"></path>
             <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-1.98-3A2.5 2.5 0 0 0 14.5 2Z"></path>
@@ -60,23 +60,16 @@
       </div>
     </header>
 
-    <!-- Jarvis Core Orb Section -->
+    <!-- Jarvis 3D Holographic Orb Section -->
     <section class="orb-stage" id="orbStage" data-state="idle">
-      <div class="orb-container">
-        <div class="orb-glow"></div>
-        <div class="orb-ring ring-outer"></div>
-        <div class="orb-ring ring-mid"></div>
-        <div class="orb-ring ring-inner"></div>
-        <div class="orb-pulse-wave"></div>
-        <div class="orb-core">
-          <div class="orb-core-inner"></div>
-        </div>
+      <div class="orb3d-wrap">
+        <canvas id="jarvisOrb3D" aria-label="Núcleo 3D do J.A.R.V.I.S."></canvas>
       </div>
 
       <div class="hud-telemetry">
         <div class="telemetry-pill" id="activityPill">
           <span class="pill-pulse"></span>
-          <span class="pill-text" id="activityText">SISTEMA PRONTO • AGUARDANDO COMANDO</span>
+          <span class="pill-text" id="activityText">SUPER STUDIO ONLINE • AGUARDANDO COMANDO</span>
         </div>
         <div class="activity-steps" id="activitySteps" aria-live="polite"></div>
       </div>
@@ -85,22 +78,40 @@
     <!-- Chat Feed -->
     <main class="chat-feed" id="chatFeed">
       <div class="welcome-card" id="welcomeCard">
-        <p class="welcome-tag">FASE 2 • SUPER MEMÓRIA + PREVIEW + GITHUB PAGES</p>
-        <h1>Olá, chefe. O que vamos construir hoje?</h1>
+        <p class="welcome-tag">FASE 3 • SUPER STUDIO MULTI-SKILL + OCR + ORBE 3D</p>
+        <h1>Olá, chefe. Qual projeto vamos criar agora?</h1>
         <p class="welcome-desc">
-          Posso lembrar suas preferências, criar e editar cardápios digitais ou sites com preview ao vivo e publicar direto no GitHub Pages.
+          Mande um print de cardápio no botão de imagem, ou peça qualquer site, landing page, cardápio pro, portfólio ou dashboard completo!
         </p>
         <div class="quick-chips">
-          <button class="chip" data-prompt="Cria um cardápio digital de hamburgueria artesanal chamada Brasa Burger, tema escuro com laranja e 4 itens caprichados.">Criar Cardápio Burger</button>
-          <button class="chip" data-prompt="Salva na minha memória que eu trabalho criando sites e cardápios digitais profissionais.">Salvar na Memória</button>
-          <button class="chip" data-prompt="Lista todos os meus projetos atuais.">Meus Projetos</button>
+          <button class="chip" data-prompt="Cria um cardápio digital completo de pizzaria artesanal chamada Forno Nobre, com bordas recheadas, tamanhos e tema escuro vibrante.">Cardápio Pizzaria Pro</button>
+          <button class="chip" data-prompt="Cria um site premium para a Barbearia Navalha Real com planos mensais, agendamento no WhatsApp e depoimentos.">Site Barbearia VIP</button>
+          <button class="chip" data-prompt="Cria um dashboard de vendas futurista chamado Vision Analytics com KPIs e gráficos animados.">Dashboard Analytics</button>
         </div>
       </div>
     </main>
 
+    <!-- OCR Buffer Banner (appears when prints are queued) -->
+    <div class="ocr-banner hidden" id="ocrBanner">
+      <span id="ocrBannerText">📸 1 print lido na memória</span>
+      <div class="ocr-banner-actions">
+        <button type="button" id="btnBuildFromOcr" class="ocr-go-btn">Montar Cardápio</button>
+        <button type="button" id="btnClearOcr" class="ocr-clear-btn">Limpar</button>
+      </div>
+    </div>
+
     <!-- Input Composer -->
     <footer class="composer-wrap">
       <form class="composer" id="chatForm">
+        <input type="file" id="ocrFileInput" accept="image/*" hidden />
+        <button type="button" class="mic-btn" id="btnUploadPrint" title="Enviar print de cardápio ou WhatsApp (OCR)" aria-label="Anexar print">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
+          </svg>
+        </button>
+
         <button type="button" class="mic-btn" id="btnMic" title="Falar com o Jarvis" aria-label="Microfone">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
@@ -113,7 +124,7 @@
         <textarea
           id="promptInput"
           rows="1"
-          placeholder="Peça para criar um site, editar cores ou publicar..."
+          placeholder="Peça um site, mande um print ou edite um projeto..."
           autocomplete="off"
         ></textarea>
 
@@ -127,15 +138,22 @@
     </footer>
   </div>
 
-  <!-- Live Preview Overlay -->
+  <!-- Live Preview Overlay (Mobile / Tablet / PC + Link/QR + ZIP + Publish) -->
   <div class="preview-drawer" id="previewDrawer" aria-hidden="true">
     <div class="preview-header">
       <div class="preview-title-wrap">
-        <span class="preview-badge">PREVIEW AO VIVO</span>
+        <span class="preview-badge">SUPER STUDIO • PREVIEW AO VIVO</span>
         <span class="preview-name" id="previewName">Nenhum projeto selecionado</span>
       </div>
       <div class="preview-actions">
         <select id="projectSelect" class="project-select" aria-label="Selecionar projeto"></select>
+        <div class="viewport-switch" id="viewportSwitch" title="Testar tamanho de tela">
+          <button type="button" class="vp-btn active" data-vp="full" title="Tela inteira / PC">💻</button>
+          <button type="button" class="vp-btn" data-vp="tablet" title="Tablet (768px)">📲</button>
+          <button type="button" class="vp-btn" data-vp="mobile" title="Celular (390px)">📱</button>
+        </div>
+        <button class="util-btn" id="btnLinkQr" title="Personalizar Link, SEO e QR Code">Link & QR</button>
+        <a class="util-btn" id="btnDownloadZip" href="#" title="Baixar site em ZIP">ZIP ↓</a>
         <a id="btnOpenLive" class="live-link-btn hidden" href="#" target="_blank" rel="noopener">Online ↗</a>
         <button class="publish-btn" id="btnPublishGitHub" title="Publicar no GitHub Pages">Publicar</button>
         <button class="icon-btn" id="btnReloadPreview" title="Recarregar preview" aria-label="Recarregar">
@@ -148,7 +166,7 @@
       </div>
     </div>
     <div class="preview-toast hidden" id="previewToast"></div>
-    <div class="preview-body">
+    <div class="preview-body" id="previewBody">
       <iframe id="previewFrame" title="Preview do site gerado pelo Jarvis"></iframe>
       <div class="preview-empty" id="previewEmpty">
         <p>Nenhum site ou cardápio criado ainda.</p>
@@ -157,12 +175,54 @@
     </div>
   </div>
 
-  <!-- Super Memory & GitHub Modal Drawer -->
+  <!-- Link Personalizado, SEO WhatsApp & QR Code Modal -->
+  <div class="memory-drawer" id="linkQrDrawer" aria-hidden="true">
+    <div class="preview-header">
+      <div class="preview-title-wrap">
+        <span class="preview-badge">LINK PERSONALIZADO & QR CODE</span>
+        <span class="preview-name" id="lqProjectTitle">Projeto</span>
+      </div>
+      <button class="close-preview-btn" id="btnCloseLinkQr">Fechar</button>
+    </div>
+
+    <div class="memory-content">
+      <form id="linkSeoForm" class="mem-card">
+        <div class="mem-card-title">Personalizar Endereço & Prévia do WhatsApp</div>
+        <label class="field-lbl">Nome do Link (GitHub Pages)</label>
+        <div class="slug-preview-input">
+          <span>github.io/</span>
+          <input type="text" id="lqCustomLink" placeholder="ex: cardapio-brasa-oficial" />
+        </div>
+
+        <label class="field-lbl">Título do Cartão no WhatsApp / Navegador</label>
+        <input type="text" id="lqSeoTitle" class="mem-input" placeholder="Ex: Brasa Burger • Cardápio Digital" />
+
+        <label class="field-lbl">Descrição do Cartão no WhatsApp</label>
+        <input type="text" id="lqSeoDesc" class="mem-input" placeholder="Ex: Peça seu burger artesanal com entrega rápida!" />
+
+        <div class="lq-btn-row">
+          <button type="submit" class="publish-btn">Salvar Link & SEO</button>
+          <button type="button" id="btnSaveAndPublish" class="close-preview-btn">Salvar & Publicar no Ar</button>
+        </div>
+      </form>
+
+      <div class="mem-card qr-card">
+        <div class="mem-card-title">QR Code Pronto para Mesas / Cartão</div>
+        <p class="mem-summary" id="lqUrlDisplay">Publique o projeto para gerar o QR Code com o link online.</p>
+        <div class="qr-img-box hidden" id="lqQrBox">
+          <img id="lqQrImg" alt="QR Code do site" />
+          <a id="lqQrDownload" class="publish-btn" href="#" target="_blank" rel="noopener">Abrir / Salvar QR Code (PNG)</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Super Memory & System Modal Drawer -->
   <div class="memory-drawer" id="memoryDrawer" aria-hidden="true">
     <div class="preview-header">
       <div class="preview-title-wrap">
         <span class="preview-badge">SUPER MEMÓRIA & SISTEMA</span>
-        <span class="preview-name">Perfil Permanente + GitHub</span>
+        <span class="preview-name">Perfil Permanente + GitHub + OCR</span>
       </div>
       <button class="close-preview-btn" id="btnCloseMemory">Fechar</button>
     </div>
@@ -173,6 +233,10 @@
         <div class="mem-status-row">
           <span>GitHub Pages:</span>
           <strong id="memGithubStatus">Verificando...</strong>
+        </div>
+        <div class="mem-status-row">
+          <span>Leitor de Prints (OCR):</span>
+          <strong id="memOcrStatus">Verificando...</strong>
         </div>
         <div class="mem-status-row">
           <span>Mensagens na memória longa:</span>
@@ -205,6 +269,7 @@
     </div>
   </div>
 
+  <script src="/orb3d.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

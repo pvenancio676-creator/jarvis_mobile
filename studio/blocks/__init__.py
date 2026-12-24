@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""
+J.A.R.V.I.S. Super Studio - Registry Unificado de Todos os Blocos (35+ componentes)
+"""
+
+from typing import Any, Dict, Tuple
+
+from studio.blocks.footers import render_floating_whatsapp, render_footer
+from studio.blocks.heroes import render_hero
+from studio.blocks.menu_commerce import render_menu_pro
+from studio.blocks.navigation import render_navigation
+from studio.blocks.sections_dashboard import render_dashboard_block
+from studio.blocks.sections_marketing import render_marketing_block
+from studio.blocks.sections_social import render_social_block
+
+HERO_BLOCKS = {
+    "hero_impact",
+    "hero_split",
+    "hero_store_cover",
+    "hero_bento",
+    "hero_editorial",
+    "hero_lead_capture",
+    "hero_app_mockup",
+    "hero_fullscreen",
+    "hero_biolink",
+}
+
+MARKETING_BLOCKS = {
+    "bento_grid",
+    "services_grid",
+    "feature_tabs",
+    "pricing_table",
+    "comparison",
+    "how_it_works",
+    "trust_badges",
+    "cta_banner",
+    "booking_whatsapp",
+    "biolink_links",
+}
+
+SOCIAL_BLOCKS = {
+    "logo_marquee",
+    "testimonials",
+    "google_reviews",
+    "gallery_portfolio",
+    "team_grid",
+    "about_story",
+    "faq_accordion",
+    "location_hours",
+}
+
+DASHBOARD_BLOCKS = {
+    "kpi_cards",
+    "charts_section",
+    "data_table",
+    "activity_feed",
+}
+
+ALL_BLOCKS = sorted(
+    HERO_BLOCKS | MARKETING_BLOCKS | SOCIAL_BLOCKS | DASHBOARD_BLOCKS | {"menu_pro"}
+)
+
+
+def render_block(
+    block_id: str,
+    data: Dict[str, Any],
+    blueprint: Dict[str, Any],
+    theme: Dict[str, Any],
+    section_index: int = 0,
+) -> Tuple[str, str, str, str, str]:
+    """Despacha um block_id para o renderizador correspondente e retorna (html, css, js, css_key, js_key)."""
+    bid = str(block_id or "").strip().lower()
+
+    if bid == "menu_pro":
+        h, c, j = render_menu_pro(data, blueprint, theme, section_index)
+        return h, c, j, "menu_pro", "menu_pro"
+
+    if bid in HERO_BLOCKS:
+        h, c, j = render_hero(bid, data, blueprint, theme)
+        return h, c, j, "heroes", f"hero_{bid}_{section_index}"
+
+    if bid in MARKETING_BLOCKS:
+        h, c, j = render_marketing_block(bid, data, blueprint, theme, section_index)
+        return h, c, j, "marketing", f"mkt_{bid}_{section_index}"
+
+    if bid in SOCIAL_BLOCKS:
+        h, c, j = render_social_block(bid, data, blueprint, theme, section_index)
+        return h, c, j, "social", f"soc_{bid}_{section_index}"
+
+    if bid in DASHBOARD_BLOCKS:
+        h, c, j = render_dashboard_block(bid, data, blueprint, theme, section_index)
+        return h, c, j, "dashboard", f"dash_{bid}_{section_index}"
+
+    return "", "", "", "", ""
+
+
+__all__ = [
+    "ALL_BLOCKS",
+    "HERO_BLOCKS",
+    "MARKETING_BLOCKS",
+    "SOCIAL_BLOCKS",
+    "DASHBOARD_BLOCKS",
+    "render_block",
+    "render_navigation",
+    "render_footer",
+    "render_floating_whatsapp",
+]

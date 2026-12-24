@@ -1,76 +1,46 @@
-# J.A.R.V.I.S. Mobile (Fase 2)
+# J.A.R.V.I.S. Mobile — Fase 3 (Super Studio)
 
-Assistente local de IA otimizado para rodar no Android via **Termux** (testado para aparelhos ARM64 como o **Poco M6 Pro 12GB RAM**), com:
+Assistente local de IA otimizado para rodar no Android via **Termux** (Poco M6 Pro 12GB RAM / ARM64), combinando:
 
-- **Cérebro Local:** `Qwen 2.5 3B Instruct` (`Q4_K_M`, ~2 GB) via `llama.cpp` — rápido, econômico e sem esquentar o celular.
-- **Super Memória (SQLite nativo):**
-  1. **Memória de Perfil:** lembra permanentemente seu nome, WhatsApp, preferências e estilo.
-  2. **Resumo Automático:** resume conversas longas em segundo plano para nunca perder o fio da meada.
-  3. **Memória Longa Pesquisável (`FTS5`):** busca lembranças relevantes em conversas passadas.
-- **Criação & Edição com Preview Automático:** cria e edita cardápios digitais e sites completos com ficha técnica (`jarvis_project.json`) e abre o Preview ao vivo na tela automaticamente.
-- **Publicação no GitHub Pages:** cria o repositório público, faz `git push` seguro e ativa o **GitHub Pages** automaticamente devolvendo o link online.
-- **Zero dependências `pip`:** servidor 100% em Python puro.
-
----
-
-## Pré-requisito no Celular
-
-Instale o **Termux** pelo **F-Droid** (não use o da Play Store): https://f-droid.org/packages/com.termux/
+- **Orbe 3D Holográfico Neural:** esfera 3D em Canvas de alta resolução com anéis orbitais inclinados, conexões neurais e transições delicadas por estado (*espera, ouvindo, pensando, criando, falando*).
+- **Super Studio Multi-Skill (4 Camadas):**
+  - **7 Arquiteturas:** Cardápio/Delivery Pro, Landing de Vendas, Institucional/Serviços, Catálogo de Loja, Portfólio Criativo, Dashboard Analytics e BioLink Pro.
+  - **14 Nichos com Copy Real:** Hamburgueria, Pizzaria, Açaí/Sorveteria, Sushi, Cafeteria/Doceria, Barbearia/Salão, Clínica/Saúde, Academia/Personal, Advocacia/Consultoria, Imobiliária, Moda/Varejo, Tech/SaaS, Oficina/Auto e Negócios Gerais.
+  - **10 Direções de Arte + 10 Backgrounds Animados + Micro-Sons Web Audio API.**
+  - **35+ Blocos Responsivos (320px até PC 4K):** Cardápio Pro (categorias, submenus, 4 layouts, modal de variações/adicionais, carrinho WhatsApp completo), 9 Heroes, Bento Grid, Planos c/ toggle Mensal/Anual, Agendamento WhatsApp, Galeria c/ Lightbox, Gráficos SVG animados (estilo BorgUI / Evil Charts) e muito mais.
+- **Leitor de Prints de Cardápio (OCR Offline PT-BR):** envie 1 ou vários prints de cardápio/WhatsApp pelo botão de imagem e o Jarvis lê tudo offline com **Tesseract PT-BR** e monta o cardápio digital completo.
+- **Super Memória (SQLite):** Perfil permanente + Resumo automático + Memória longa pesquisável (`FTS5`).
+- **Link Personalizado + SEO WhatsApp + QR Code + Exportação ZIP + GitHub Pages.**
 
 ---
 
-## Instalação Nova (1 comando no Termux)
+## Como Atualizar da Fase 2 para a Fase 3 (sem baixar o Qwen de novo)
+
+No Termux, rode apenas:
+
+```bash
+jarvis-update
+```
+
+Ele atualiza o código, instala o **Tesseract OCR** e baixa o pacote **Português (`por`)** automaticamente (~4 MB). Depois é só digitar `jarvis`!
+
+---
+
+## Instalação Nova (1 comando no Termux do F-Droid)
 
 ```bash
 pkg update -y && DEBIAN_FRONTEND=noninteractive pkg upgrade -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" && pkg install -y git && git clone https://github.com/pvenancio676-creator/jarvis_mobile.git ~/jarvis_mobile && bash ~/jarvis_mobile/install.sh
 ```
 
----
-
-## Atualizar da Fase 1 para a Fase 2 (sem baixar o modelo de novo)
-
-Se você já instalou a Fase 1, rode apenas:
-
-```bash
-jarvis-update && bash ~/jarvis_mobile/update.sh
-```
-
-*(Da Fase 2 em diante, basta rodar apenas `jarvis-update`!)*
-
----
-
-## Conectar sua Conta do GitHub (1 única vez)
-
-Para permitir que o Jarvis publique seus sites e cardápios no **GitHub Pages**, rode no Termux:
-
+Para conectar ao GitHub (1 única vez):
 ```bash
 jarvis-github
 ```
 
-O Termux vai mostrar um código de 8 dígitos e abrir o navegador para autorizar sua conta. Depois disso, o Jarvis publica qualquer projeto quando você pedir no chat ou tocar no botão **Publicar** no Preview.
-
 ---
 
-## Como Usar
+## Comandos Principais
 
-1. No Termux, digite:
-   ```bash
-   jarvis
-   ```
-2. Abra **http://localhost:8000** no Chrome (ou adicione à tela inicial para usar em tela cheia).
-3. Toque no ícone de **cérebro** no topo para ver/editar a Super Memória e conferir a conexão com o GitHub.
-4. Quando terminar, aperte **`Ctrl + C`** no Termux para encerrar e economizar bateria.
-
----
-
-## Estrutura do Projeto
-
-- `install.sh` — Instalador completo para Termux.
-- `update.sh` — Atualizador rápido (`jarvis-update`).
-- `start.sh` — Inicializador do motor `llama-server` + servidor web (`jarvis`).
-- `server/app.py` — Servidor HTTP + SSE em Python puro.
-- `server/memory.py` — Super Memória em SQLite (perfil, resumos e busca FTS5).
-- `server/projects.py` — Gestor de projetos, ficha técnica (`jarvis_project.json`) e renderizador de cardápios/sites.
-- `server/github_publisher.py` — Motor seguro de Git & GitHub Pages.
-- `server/agent.py` — Coordenador de ferramentas para o Qwen 2.5 3B.
-- `ui/` — Interface PWA animada estilo Jarvis.
+- `jarvis` — Liga o motor Qwen 2.5 3B + Interface PWA em **http://localhost:8000** (`Ctrl + C` para desligar e poupar bateria).
+- `jarvis-update` — Atualiza o Jarvis para novas versões.
+- `jarvis-github` — Conecta/reconecta sua conta do GitHub para publicar no GitHub Pages.

@@ -47,14 +47,20 @@ else
   echo -e "${CYAN}[1/5] Ambiente Linux detectado (fora do Termux)...${NC}"
 fi
 
-# 2. Pacotes base
-echo -e "${CYAN}[2/5] Atualizando sistema e instalando dependências base...${NC}"
+# 2. Pacotes base + Tesseract OCR PT-BR
+echo -e "${CYAN}[2/5] Atualizando sistema e instalando dependências base + OCR...${NC}"
 if [ "$IS_TERMUX" = true ]; then
   pkg update -y
   DEBIAN_FRONTEND=noninteractive pkg upgrade -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold"
-  pkg install -y git gh python curl wget
+  pkg install -y git gh python curl wget tesseract
+  mkdir -p "${PREFIX}/share/tessdata"
+  if [ ! -f "${PREFIX}/share/tessdata/por.traineddata" ]; then
+    echo -e "${CYAN}>> Baixando idioma Português (PT-BR) para leitura de prints...${NC}"
+    curl -fL --retry 3 -o "${PREFIX}/share/tessdata/por.traineddata" \
+      "https://github.com/tesseract-ocr/tessdata_fast/raw/main/por.traineddata" || true
+  fi
 else
-  echo -e "${YELLOW}>> Certifique-se de ter git, gh, python3, curl, cmake e g++/clang instalados.${NC}"
+  echo -e "${YELLOW}>> Certifique-se de ter git, gh, python3, curl, tesseract, cmake e g++/clang instalados.${NC}"
 fi
 
 # 3. Instalar ou compilar llama-server (motor de IA local)

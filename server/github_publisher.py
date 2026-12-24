@@ -106,12 +106,17 @@ def publish_to_github_pages(
 
     owner = gh_status["username"]
     gh_meta = meta.get("github") or {}
+    link_meta = meta.get("link") or {}
 
+    desired_custom = slugify(repo_name) if repo_name else (slugify(link_meta["repo_name"]) if link_meta.get("repo_name") else "")
     existing_full_repo = gh_meta.get("repo") or ""
-    if existing_full_repo and "/" in existing_full_repo:
+
+    if desired_custom and (not existing_full_repo or existing_full_repo.split("/", 1)[-1] != desired_custom):
+        target_repo = desired_custom
+    elif existing_full_repo and "/" in existing_full_repo:
         owner, target_repo = existing_full_repo.split("/", 1)
     else:
-        target_repo = slugify(repo_name or clean_slug)
+        target_repo = clean_slug
 
     full_repo = f"{owner}/{target_repo}"
     branch = gh_meta.get("branch") or "main"

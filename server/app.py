@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-J.A.R.V.I.S. Mobile - Backend Server (Fase 2)
+J.A.R.V.I.S. Mobile - Backend Server (Fase 3 - Super Studio)
 Servidor em Python puro (zero dependências pip) integrando:
+  - Super Studio (35+ blocos, 10 backgrounds, Multi-Skill 4 camadas)
+  - Leitor OCR local de prints de cardápios (Tesseract PT-BR)
   - Super Memória (SQLite + Perfil + Resumo Automático + FTS5)
-  - Gestão de Projetos & Ficha Técnica (jarvis_project.json)
-  - Publicação segura no GitHub & GitHub Pages
-  - Coordenador de ferramentas com streaming SSE em tempo real
+  - Link Personalizado + SEO WhatsApp + Exportação ZIP + GitHub Pages
 """
 
 import json
@@ -19,17 +19,19 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-# Garante importação dos módulos irmãos dentro de server/
 SERVER_DIR = Path(__file__).resolve().parent
-if str(SERVER_DIR) not in sys.path:
-    sys.path.insert(0, str(SERVER_DIR))
+BASE_DIR = SERVER_DIR.parent
+for p in (str(SERVER_DIR), str(BASE_DIR)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
 from agent import JarvisAgent
 from github_publisher import get_github_status, publish_to_github_pages
 from memory import MemoryStore
 from projects import ProjectManager
+from studio.ocr import extract_text_from_base64, get_ocr_status
+from studio.skills.catalog import get_catalog_summary
 
-BASE_DIR = SERVER_DIR.parent
 UI_DIR = BASE_DIR / "ui"
 
 HOST = os.environ.get("JARVIS_HOST", "127.0.0.1")
@@ -110,13 +112,19 @@ class JarvisHandler(BaseHTTPRequestHandler):
         if path == "/api/status":
             self.send_json({
                 "ok": True,
-                "phase": 2,
+                "phase": 3,
                 "llm_online": check_llm_online(),
                 "model_name": MODEL_NAME,
                 "projects_dir": str(PROJECTS.projects_dir),
                 "github": get_github_status(),
+                "ocr": get_ocr_status(),
                 "memory": MEMORY.get_stats(),
+                "ocr_buffer_count": len(AGENT._ocr_buffer),
             })
+            return
+
+        if path == "/api/studio/catalog":
+            self.send_json({"ok": True, "catalog": get_catalog_summary()})
             return
 
         if path == "/api/history":
@@ -141,6 +149,29 @@ class JarvisHandler(BaseHTTPRequestHandler):
             })
             return
 
+        if path.startswith("/api/projects/") and path.endswith("/zip"):
+            slug = urllib.parse.unquote(path[len("/api/projects/"):-len("/zip")]).strip("/")
+            try:
+                zip_bytes = PROJECTS.export_zip(slug)
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", f'attachment; filename="{slug}.zip"')
+                self.send_header("Content-Length", str(len(zip_bytes)))
+                self.end_headers()
+                self.wfile.write(zip_bytes)
+            except Exception as exc:
+                self.send_json({"ok": False, "error": str(exc)}, status=404)
+            return
+
+        if path.startswith("/api/projects/") and path.endswith("/meta"):
+            slug = urllib.parse.unquote(path[len("/api/projects/"):-len("/meta")]).strip("/")
+            meta = PROJECTS.load_meta(slug)
+            if not meta:
+                self.send_json({"ok": False, "error": "Projeto não encontrado"}, status=404)
+                return
+            self.send_json({"ok": True, "meta": meta})
+            return
+
         if path.startswith("/preview/"):
             rel = urllib.parse.unquote(path[len("/preview/"):]).lstrip("/")
             if not rel or rel.endswith("/"):
@@ -156,7 +187,6 @@ class JarvisHandler(BaseHTTPRequestHandler):
             self.serve_file(target)
             return
 
-        # Arquivos estáticos da interface PWA
         if path == "/":
             self.serve_file(UI_DIR / "index.html")
             return
@@ -175,7 +205,31 @@ class JarvisHandler(BaseHTTPRequestHandler):
 
         if path == "/api/reset":
             new_sid = MEMORY.start_new_session()
+            AGENT.clear_ocr_buffer()
             self.send_json({"ok": True, "session_id": new_sid})
+            return
+
+        if path == "/api/ocr":
+            body = self.read_json_body()
+            image_b64 = str(body.get("image") or "")
+            filename = str(body.get("filename") or "print.png")
+            if not image_b64:
+                self.send_json({"ok": False, "error": "Nenhuma imagem enviada"}, status=400)
+                return
+            try:
+                res = extract_text_from_base64(image_b64, filename=filename)
+                buf_count = 0
+                if res.get("text"):
+                    buf_count = AGENT.push_ocr_text(res["text"])
+                res["buffer_count"] = buf_count
+                self.send_json(res)
+            except Exception as exc:
+                self.send_json({"ok": False, "error": str(exc)}, status=400)
+            return
+
+        if path == "/api/ocr/clear":
+            AGENT.clear_ocr_buffer()
+            self.send_json({"ok": True})
             return
 
         if path == "/api/memory":
@@ -189,6 +243,21 @@ class JarvisHandler(BaseHTTPRequestHandler):
             self.send_json({"ok": True, "profile": MEMORY.get_profile()})
             return
 
+        if path.startswith("/api/projects/") and path.endswith("/link"):
+            slug = urllib.parse.unquote(path[len("/api/projects/"):-len("/link")]).strip("/")
+            body = self.read_json_body()
+            try:
+                updated = PROJECTS.configure_link(
+                    slug=slug,
+                    custom_repo_name=body.get("custom_link") or body.get("repo_name"),
+                    seo_title=body.get("seo_title"),
+                    seo_description=body.get("seo_description"),
+                )
+                self.send_json({"ok": True, "meta": updated})
+            except Exception as exc:
+                self.send_json({"ok": False, "error": str(exc)}, status=400)
+            return
+
         if path.startswith("/api/projects/") and path.endswith("/publish"):
             slug = urllib.parse.unquote(path[len("/api/projects/"):-len("/publish")]).strip("/")
             body = self.read_json_body()
@@ -196,7 +265,7 @@ class JarvisHandler(BaseHTTPRequestHandler):
                 result = publish_to_github_pages(
                     PROJECTS,
                     slug=slug,
-                    repo_name=body.get("repo_name"),
+                    repo_name=body.get("repo_name") or body.get("custom_link"),
                 )
                 self.send_json(result)
             except Exception as exc:
@@ -254,14 +323,16 @@ class JarvisHandler(BaseHTTPRequestHandler):
 def main():
     server = ThreadingHTTPServer((HOST, PORT), JarvisHandler)
     gh = get_github_status()
-    print("=" * 52, flush=True)
-    print("  J.A.R.V.I.S. MOBILE - FASE 2 ONLINE", flush=True)
+    ocr = get_ocr_status()
+    print("=" * 54, flush=True)
+    print("  J.A.R.V.I.S. MOBILE - FASE 3 (SUPER STUDIO) ONLINE", flush=True)
     print(f"  Interface : http://{HOST}:{PORT}", flush=True)
     print(f"  Motor IA  : {LLM_URL} ({MODEL_NAME})", flush=True)
     print(f"  Projetos  : {PROJECTS.projects_dir}", flush=True)
     print(f"  Memória   : {MEMORY.db_path}", flush=True)
     print(f"  GitHub    : {gh['message']}", flush=True)
-    print("=" * 52, flush=True)
+    print(f"  OCR Print : {ocr['message']}", flush=True)
+    print("=" * 54, flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

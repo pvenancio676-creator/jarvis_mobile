@@ -1,20 +1,31 @@
 #!/usr/bin/env python3
 """
-J.A.R.V.I.S. Mobile - Gerenciador de Projetos & Ficha Técnica (jarvis_project.json)
-Salva os projetos em /sdcard/JarvisProjetos (ou ./projects como fallback)
-e mantém ficha técnica completa para edições rápidas e publicação no GitHub Pages.
+J.A.R.V.I.S. Mobile - Gerenciador de Projetos & Edição Cirúrgica (Fase 3 - Super Studio)
+- Compila projetos usando o Super Studio (35+ blocos, 10 backgrounds, Multi-Skill)
+- Edição Cirúrgica: altera preços/itens por NOME ou POSIÇÃO (ex: 1º item),
+  adiciona/remove/troca blocos, muda background, fonte, layout de cardápio e link SEO
+- Clona/adapta projetos existentes para novos clientes
+- Exporta projeto pronto em .zip
 """
 
-import html
+import copy
 import json
 import os
 import re
+import sys
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+from studio.compiler import build_project_zip_bytes, compile_blueprint_to_html, normalize_price
+from studio.design_system import sanitize_color
+from studio.skills.catalog import hydrate_blueprint
+
 META_FILENAME = "jarvis_project.json"
 
 
@@ -51,374 +62,17 @@ def slugify(text: str) -> str:
     return slug[:48] or "meu-projeto"
 
 
-def sanitize_color(color: Optional[str], default: str) -> str:
-    if not color:
-        return default
-    c = str(color).strip()
-    if re.match(r"^#[0-9a-fA-F]{3,8}$", c):
-        return c
-    named = {
-        "laranja": "#f97316",
-        "vermelho": "#ef4444",
-        "azul": "#3b82f6",
-        "ciano": "#06b6d4",
-        "verde": "#10b981",
-        "roxo": "#8b5cf6",
-        "rosa": "#ec4899",
-        "amarelo": "#eab308",
-        "dourado": "#f59e0b",
-        "preto": "#090d16",
-        "branco": "#f8fafc",
-        "escuro": "#0b0f19",
-        "claro": "#f8fafc",
-    }
-    return named.get(c.lower(), default)
-
-
-def clean_phone(phone: Optional[str]) -> str:
-    digits = re.sub(r"\D+", "", str(phone or ""))
-    if digits and not digits.startswith("55") and len(digits) in (10, 11):
-        digits = "55" + digits
-    return digits
-
-
-def render_project_html(spec: Dict[str, Any]) -> str:
-    """Renderiza um site ou cardápio digital responsivo, bonito e interativo a partir da ficha técnica."""
-    name = html.escape(str(spec.get("name") or "Meu Projeto"))
-    project_type = str(spec.get("type") or "cardapio").lower()
-    tagline = html.escape(str(spec.get("tagline") or "Qualidade, rapidez e atendimento direto pelo WhatsApp."))
-    description = html.escape(str(spec.get("description") or ""))
-    theme = spec.get("theme") or {}
-    primary = sanitize_color(theme.get("primary_color"), "#f97316" if project_type == "cardapio" else "#00c6ff")
-    mode = str(theme.get("mode") or "dark").lower()
-    bg_color = sanitize_color(theme.get("bg_color"), "#0b0f19" if mode != "light" else "#f8fafc")
-    surface = "#131b2e" if mode != "light" else "#ffffff"
-    text_main = "#f8fafc" if mode != "light" else "#0f172a"
-    text_muted = "#94a3b8" if mode != "light" else "#475569"
-    border_col = "rgba(255,255,255,0.1)" if mode != "light" else "rgba(15,23,42,0.1)"
-
-    whatsapp = clean_phone(spec.get("whatsapp"))
-    cta_text = html.escape(str(spec.get("cta_text") or ("Fazer Pedido no WhatsApp" if project_type == "cardapio" else "Falar no WhatsApp")))
-    items = spec.get("items") or []
-
-    if project_type == "cardapio":
-        if not items:
-            items = [
-                {"name": "Clássico da Casa", "desc": "Receita especial preparada na hora com ingredientes selecionados.", "price": "R$ 29,90", "category": "Destaques"},
-                {"name": "Combo Especial", "desc": "Acompanha porção crocante e bebida gelada.", "price": "R$ 42,90", "category": "Combos"},
-                {"name": "Refrigerante Lata", "desc": "350ml bem gelado.", "price": "R$ 7,00", "category": "Bebidas"},
-            ]
-
-        cards_html = []
-        for idx, item in enumerate(items):
-            iname = html.escape(str(item.get("name") or f"Item {idx + 1}"))
-            idesc = html.escape(str(item.get("desc") or item.get("description") or ""))
-            iprice = html.escape(str(item.get("price") or "Consulte"))
-            icat = html.escape(str(item.get("category") or "Cardápio"))
-            cards_html.append(f"""
-            <article class="item-card" data-name="{iname}" data-price="{iprice}">
-              <div class="item-top">
-                <span class="item-cat">{icat}</span>
-                <span class="item-price">{iprice}</span>
-              </div>
-              <h3>{iname}</h3>
-              <p>{idesc}</p>
-              <button class="add-btn" onclick="toggleCart(this)">+ Adicionar ao pedido</button>
-            </article>""")
-
-        items_markup = "\n".join(cards_html)
-        wa_js = json.dumps(whatsapp)
-        name_js = json.dumps(str(spec.get("name") or "Loja"))
-
-        return f"""<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{name} • Cardápio Digital</title>
-  <style>
-    :root {{
-      --primary: {primary};
-      --bg: {bg_color};
-      --surface: {surface};
-      --text: {text_main};
-      --muted: {text_muted};
-      --border: {border_col};
-    }}
-    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-    body {{
-      background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      line-height: 1.5;
-      padding-bottom: 100px;
-    }}
-    .hero {{
-      padding: 44px 20px 32px;
-      text-align: center;
-      background: radial-gradient(circle at top, color-mix(in srgb, var(--primary) 26%, transparent), transparent 68%);
-      border-bottom: 1px solid var(--border);
-    }}
-    .badge {{
-      display: inline-block;
-      padding: 5px 14px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 1.4px;
-      text-transform: uppercase;
-      color: var(--primary);
-      background: color-mix(in srgb, var(--primary) 15%, transparent);
-      border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent);
-      margin-bottom: 12px;
-    }}
-    .hero h1 {{ font-size: clamp(26px, 6vw, 40px); font-weight: 800; margin-bottom: 8px; }}
-    .hero p {{ color: var(--muted); max-width: 520px; margin: 0 auto; font-size: 15px; }}
-    .container {{ max-width: 820px; margin: 0 auto; padding: 24px 16px; }}
-    .section-title {{
-      font-size: 13px;
-      letter-spacing: 1.5px;
-      text-transform: uppercase;
-      color: var(--primary);
-      font-weight: 700;
-      margin-bottom: 14px;
-    }}
-    .grid {{
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-      gap: 14px;
-    }}
-    .item-card {{
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      transition: transform 0.2s ease, border-color 0.2s ease;
-    }}
-    .item-card:hover {{ transform: translateY(-3px); border-color: var(--primary); }}
-    .item-top {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; }}
-    .item-cat {{ font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }}
-    .item-price {{ font-size: 16px; font-weight: 800; color: var(--primary); }}
-    .item-card h3 {{ font-size: 17px; font-weight: 700; }}
-    .item-card p {{ font-size: 13.5px; color: var(--muted); flex: 1; }}
-    .add-btn {{
-      margin-top: 8px;
-      width: 100%;
-      padding: 10px 14px;
-      border-radius: 12px;
-      border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
-      background: color-mix(in srgb, var(--primary) 12%, transparent);
-      color: var(--text);
-      font-weight: 600;
-      font-size: 13.5px;
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }}
-    .add-btn.added {{
-      background: var(--primary);
-      color: #ffffff;
-      border-color: var(--primary);
-    }}
-    .cart-bar {{
-      position: fixed;
-      left: 16px;
-      right: 16px;
-      bottom: 16px;
-      max-width: 788px;
-      margin: 0 auto;
-      background: var(--primary);
-      color: #ffffff;
-      border-radius: 16px;
-      padding: 14px 18px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.4);
-      cursor: pointer;
-      border: none;
-      font-family: inherit;
-      font-size: 15px;
-      font-weight: 700;
-    }}
-    .cart-count {{
-      background: rgba(0,0,0,0.22);
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 13px;
-    }}
-  </style>
-</head>
-<body>
-  <header class="hero">
-    <span class="badge">Cardápio Digital</span>
-    <h1>{name}</h1>
-    <p>{tagline}</p>
-  </header>
-
-  <main class="container">
-    <div class="section-title">Nosso Cardápio</div>
-    <section class="grid">
-      {items_markup}
-    </section>
-  </main>
-
-  <button class="cart-bar" id="cartBar" onclick="sendOrder()">
-    <span id="cartLabel">{cta_text}</span>
-    <span class="cart-count" id="cartCount">0 itens</span>
-  </button>
-
-  <script>
-    const WHATSAPP = {wa_js};
-    const STORE_NAME = {name_js};
-    const selected = [];
-
-    function toggleCart(btn) {{
-      const card = btn.closest(".item-card");
-      const name = card.dataset.name;
-      const price = card.dataset.price;
-      const idx = selected.findIndex((i) => i.name === name);
-      if (idx >= 0) {{
-        selected.splice(idx, 1);
-        btn.classList.remove("added");
-        btn.textContent = "+ Adicionar ao pedido";
-      }} else {{
-        selected.push({{ name, price }});
-        btn.classList.add("added");
-        btn.textContent = "✓ No pedido (toque para remover)";
-      }}
-      document.getElementById("cartCount").textContent =
-        selected.length === 1 ? "1 item" : `${{selected.length}} itens`;
-    }}
-
-    function sendOrder() {{
-      const lines = selected.length
-        ? selected.map((i) => `- ${{i.name}} (${{i.price}})`).join("\\n")
-        : "Gostaria de fazer um pedido!";
-      const msg = encodeURIComponent(`Olá ${{STORE_NAME}}! Meu pedido:\\n${{lines}}`);
-      const url = WHATSAPP
-        ? `https://wa.me/${{WHATSAPP}}?text=${{msg}}`
-        : `https://wa.me/?text=${{msg}}`;
-      window.open(url, "_blank");
-    }}
-  </script>
-</body>
-</html>
-"""
-
-    # Modo Landing Page / Site institucional
-    if not items:
-        items = [
-            {"name": "Atendimento Ágil", "desc": "Suporte rápido e direto pelo WhatsApp para tirar suas dúvidas."},
-            {"name": "Qualidade Garantida", "desc": "Soluções pensadas nos detalhes para gerar resultado real."},
-            {"name": "Sob Medida", "desc": "Personalizamos cada detalhe de acordo com o seu objetivo."},
-        ]
-
-    features_html = []
-    for idx, item in enumerate(items):
-        iname = html.escape(str(item.get("name") or f"Destaque {idx + 1}"))
-        idesc = html.escape(str(item.get("desc") or item.get("description") or ""))
-        iprice = html.escape(str(item.get("price") or ""))
-        price_badge = f'<span class="price-tag">{iprice}</span>' if iprice else ""
-        features_html.append(f"""
-        <div class="feature-card">
-          <div class="feature-head">
-            <h3>{iname}</h3>
-            {price_badge}
-          </div>
-          <p>{idesc}</p>
-        </div>""")
-
-    wa_link = f"https://wa.me/{whatsapp}" if whatsapp else "#contato"
-    features_markup = "\n".join(features_html)
-
-    return f"""<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{name}</title>
-  <style>
-    :root {{
-      --primary: {primary};
-      --bg: {bg_color};
-      --surface: {surface};
-      --text: {text_main};
-      --muted: {text_muted};
-      --border: {border_col};
-    }}
-    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-    body {{
-      background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      line-height: 1.6;
-    }}
-    .hero {{
-      padding: 64px 20px 52px;
-      text-align: center;
-      background: radial-gradient(circle at top, color-mix(in srgb, var(--primary) 28%, transparent), transparent 65%);
-      border-bottom: 1px solid var(--border);
-    }}
-    .hero h1 {{ font-size: clamp(30px, 7vw, 48px); font-weight: 800; margin-bottom: 12px; }}
-    .hero p {{ color: var(--muted); max-width: 580px; margin: 0 auto 24px; font-size: 16px; }}
-    .cta {{
-      display: inline-block;
-      padding: 14px 28px;
-      border-radius: 999px;
-      background: var(--primary);
-      color: #ffffff;
-      text-decoration: none;
-      font-weight: 700;
-      font-size: 15px;
-      box-shadow: 0 10px 28px color-mix(in srgb, var(--primary) 38%, transparent);
-    }}
-    .container {{ max-width: 920px; margin: 0 auto; padding: 40px 18px; }}
-    .grid {{
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 16px;
-    }}
-    .feature-card {{
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 22px;
-    }}
-    .feature-head {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }}
-    .price-tag {{ color: var(--primary); font-weight: 800; font-size: 15px; }}
-    .feature-card p {{ color: var(--muted); font-size: 14px; }}
-    footer {{
-      text-align: center;
-      padding: 28px 16px;
-      color: var(--muted);
-      font-size: 12.5px;
-      border-top: 1px solid var(--border);
-    }}
-  </style>
-</head>
-<body>
-  <header class="hero">
-    <h1>{name}</h1>
-    <p>{tagline}</p>
-    <a class="cta" href="{wa_link}" target="_blank" rel="noopener">{cta_text}</a>
-  </header>
-
-  <main class="container">
-    <section class="grid">
-      {features_markup}
-    </section>
-  </main>
-
-  <footer>
-    <p>{name} {("• " + description) if description else ""}</p>
-  </footer>
-</body>
-</html>
-"""
+def _find_menu_items_list(meta: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Retorna a lista ativa de itens (de menu_pro se existir, senão meta['items'])."""
+    for sec in meta.get("sections") or []:
+        if isinstance(sec, dict) and sec.get("block") == "menu_pro":
+            data = sec.setdefault("data", {})
+            if isinstance(data.get("items"), list):
+                return data["items"]
+            data["items"] = list(meta.get("items") or [])
+            return data["items"]
+    items = meta.setdefault("items", [])
+    return items
 
 
 class ProjectManager:
@@ -464,6 +118,15 @@ class ProjectManager:
         )
         return meta
 
+    def _compile_and_write(self, slug: str, meta: Dict[str, Any]) -> Dict[str, Any]:
+        proj_dir = self._safe_dir(slug)
+        proj_dir.mkdir(parents=True, exist_ok=True)
+        meta["slug"] = proj_dir.name
+        html_out, normalized_bp, warnings = compile_blueprint_to_html(meta)
+        normalized_bp["warnings"] = warnings
+        (proj_dir / "index.html").write_text(html_out, encoding="utf-8")
+        return self.save_meta(proj_dir.name, normalized_bp)
+
     def list_projects(self) -> List[Dict[str, Any]]:
         items = []
         if not self.projects_dir.exists():
@@ -472,147 +135,288 @@ class ProjectManager:
             if entry.is_dir() and (entry / "index.html").is_file():
                 meta = self.load_meta(entry.name) or {}
                 github = meta.get("github") or {}
+                link_cfg = meta.get("link") or {}
+                seo = meta.get("seo") or {}
                 items.append({
                     "slug": entry.name,
                     "name": meta.get("name") or entry.name.replace("-", " ").title(),
                     "type": meta.get("type") or "site",
+                    "architecture": meta.get("architecture") or "",
+                    "art_style": meta.get("art_style") or "",
+                    "skills": meta.get("skills") or [],
                     "description": meta.get("description") or "",
                     "pages_url": github.get("pages_url") or "",
                     "repo": github.get("repo") or "",
+                    "custom_link": link_cfg.get("repo_name") or entry.name,
+                    "seo_title": seo.get("title") or meta.get("name") or entry.name,
+                    "seo_description": seo.get("description") or meta.get("tagline") or "",
                     "updated_at": meta.get("updated_at") or "",
                     "path": str(entry),
                 })
         return items
 
-    def create_site(
-        self,
-        name: str,
-        project_type: str = "cardapio",
-        tagline: str = "",
-        description: str = "",
-        primary_color: str = "",
-        bg_color: str = "",
-        mode: str = "dark",
-        whatsapp: str = "",
-        cta_text: str = "",
-        items: Optional[List[Dict[str, Any]]] = None,
-        custom_html: str = "",
-        slug: str = "",
-    ) -> Dict[str, Any]:
-        final_slug = slugify(slug or name)
-        proj_dir = self._safe_dir(final_slug)
-        proj_dir.mkdir(parents=True, exist_ok=True)
-
+    def create_studio_site(self, raw_args: Dict[str, Any], prompt_hint: str = "") -> Dict[str, Any]:
+        """Cria um site/cardápio/landing/dashboard completo pelo Super Studio Multi-Skill."""
+        final_slug = slugify(str(raw_args.get("slug") or raw_args.get("custom_link") or raw_args.get("name") or "novo-projeto"))
         existing = self.load_meta(final_slug) or {}
-        spec = {
-            "slug": final_slug,
-            "name": name or existing.get("name") or final_slug.replace("-", " ").title(),
-            "type": (project_type or existing.get("type") or "cardapio").lower(),
-            "tagline": tagline or existing.get("tagline") or "",
-            "description": description or existing.get("description") or "",
-            "whatsapp": clean_phone(whatsapp) or existing.get("whatsapp") or "",
-            "cta_text": cta_text or existing.get("cta_text") or "",
-            "theme": {
-                "primary_color": sanitize_color(
-                    primary_color or (existing.get("theme") or {}).get("primary_color"),
-                    "#f97316" if project_type == "cardapio" else "#00c6ff",
-                ),
-                "bg_color": sanitize_color(
-                    bg_color or (existing.get("theme") or {}).get("bg_color"),
-                    "#0b0f19" if mode != "light" else "#f8fafc",
-                ),
-                "mode": mode or (existing.get("theme") or {}).get("mode") or "dark",
-            },
-            "items": items if items is not None else (existing.get("items") or []),
-            "github": existing.get("github") or {},
-            "created_at": existing.get("created_at") or utc_now(),
-        }
 
-        html_out = custom_html.strip() if custom_html and "<html" in custom_html.lower() else render_project_html(spec)
-        (proj_dir / "index.html").write_text(html_out, encoding="utf-8")
-        self.save_meta(final_slug, spec)
-        return spec
+        bp = hydrate_blueprint(raw_args, prompt_hint=prompt_hint)
+        bp["slug"] = final_slug
+        if existing.get("github"):
+            bp["github"] = existing["github"]
+        if existing.get("created_at"):
+            bp["created_at"] = existing["created_at"]
+        if not bp.get("link", {}).get("repo_name"):
+            bp.setdefault("link", {})["repo_name"] = final_slug
 
-    def update_site(
-        self,
-        slug: str,
-        name: Optional[str] = None,
-        tagline: Optional[str] = None,
-        primary_color: Optional[str] = None,
-        bg_color: Optional[str] = None,
-        mode: Optional[str] = None,
-        whatsapp: Optional[str] = None,
-        add_items: Optional[List[Dict[str, Any]]] = None,
-        update_item_price: Optional[Dict[str, str]] = None,
-        replacements: Optional[List[Dict[str, str]]] = None,
-        custom_html: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        return self._compile_and_write(final_slug, bp)
+
+    def edit_studio_site(self, slug: str, changes: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Edição Cirúrgica: suporta alteração de cores, fundo, fonte, animação, som,
+        layout de cardápio, itens por NOME ou ÍNDICE (1-based), adição/remoção de itens,
+        adição/remoção de seções, troca de hero, e personalização de link/SEO.
+        """
         meta = self.load_meta(slug)
         if not meta:
             raise FileNotFoundError(f"Projeto '{slug}' não encontrado.")
 
-        proj_dir = self._safe_dir(slug)
-        index_path = proj_dir / "index.html"
+        # Se for um projeto legado da Fase 2 (sem sections), hidrata primeiro mantendo os dados
+        if not meta.get("sections"):
+            hydrated = hydrate_blueprint(meta, prompt_hint=meta.get("name", ""))
+            hydrated["github"] = meta.get("github") or {}
+            hydrated["created_at"] = meta.get("created_at") or utc_now()
+            meta = hydrated
 
-        if custom_html and "<html" in custom_html.lower():
-            index_path.write_text(custom_html.strip(), encoding="utf-8")
-            self.save_meta(slug, meta)
-            return meta
+        # 1. Identidade básica
+        if changes.get("name"):
+            meta["name"] = str(changes["name"]).strip()
+            for sec in meta.get("sections", []):
+                if str(sec.get("block", "")).startswith("hero_"):
+                    sec.setdefault("data", {})["headline"] = meta["name"]
+        if changes.get("tagline"):
+            meta["tagline"] = str(changes["tagline"]).strip()
+            for sec in meta.get("sections", []):
+                if str(sec.get("block", "")).startswith("hero_"):
+                    sec.setdefault("data", {})["subheadline"] = meta["tagline"]
+        if changes.get("whatsapp"):
+            meta["whatsapp"] = str(changes["whatsapp"]).strip()
 
-        changed_spec = False
-        if name:
-            meta["name"] = name
-            changed_spec = True
-        if tagline:
-            meta["tagline"] = tagline
-            changed_spec = True
-        if whatsapp:
-            meta["whatsapp"] = clean_phone(whatsapp)
-            changed_spec = True
-
+        # 2. Tema, direção de arte, background, fonte, animação e micro-sons
         theme = meta.setdefault("theme", {})
-        if primary_color:
-            theme["primary_color"] = sanitize_color(primary_color, theme.get("primary_color", "#f97316"))
-            changed_spec = True
-        if bg_color:
-            theme["bg_color"] = sanitize_color(bg_color, theme.get("bg_color", "#0b0f19"))
-            changed_spec = True
-        if mode:
-            theme["mode"] = mode
-            changed_spec = True
+        if changes.get("art_style"):
+            meta["art_style"] = str(changes["art_style"]).strip().lower()
+        if changes.get("primary_color"):
+            theme["primary_color"] = sanitize_color(changes["primary_color"], theme.get("primary_color", "#f97316"))
+        if changes.get("secondary_color"):
+            theme["secondary_color"] = sanitize_color(changes["secondary_color"], theme.get("secondary_color", "#ef4444"))
+        if changes.get("bg_color"):
+            theme["bg_color"] = sanitize_color(changes["bg_color"], theme.get("bg_color", "#090d16"))
+        if changes.get("mode"):
+            theme["mode"] = str(changes["mode"]).strip().lower()
+        if changes.get("font_pair"):
+            theme["font_pair"] = str(changes["font_pair"]).strip().lower()
+        if changes.get("background_fx"):
+            theme["background_fx"] = str(changes["background_fx"]).strip().lower()
+        if changes.get("animation"):
+            theme["animation"] = str(changes["animation"]).strip().lower()
+        if changes.get("sound_fx") is not None:
+            theme["sound_fx"] = bool(changes["sound_fx"])
 
-        items = meta.setdefault("items", [])
-        if add_items:
-            items.extend(add_items)
-            changed_spec = True
+        # 3. Layout do cardápio & entrega
+        if any(k in changes for k in ("menu_layout", "delivery_fee", "min_order", "eta")):
+            for sec in meta.get("sections", []):
+                if sec.get("block") == "menu_pro":
+                    d = sec.setdefault("data", {})
+                    if changes.get("menu_layout"):
+                        d["layout"] = str(changes["menu_layout"]).strip().lower()
+                    if changes.get("delivery_fee") is not None:
+                        d["delivery_fee"] = float(changes["delivery_fee"])
+                    if changes.get("min_order") is not None:
+                        d["min_order"] = float(changes["min_order"])
+                    if changes.get("eta"):
+                        d["eta"] = str(changes["eta"])
 
-        if update_item_price and isinstance(update_item_price, dict):
-            target_name = str(update_item_price.get("name") or "").lower().strip()
-            new_price = str(update_item_price.get("price") or "").strip()
-            if target_name and new_price:
-                for it in items:
-                    if target_name in str(it.get("name", "")).lower():
-                        it["price"] = new_price
-                        changed_spec = True
+        # 4. Edição cirúrgica de itens (por NOME ou por POSIÇÃO 1-based!)
+        menu_items = _find_menu_items_list(meta)
 
-        if changed_spec and (meta.get("items") or meta.get("type") in ("cardapio", "site")):
-            index_path.write_text(render_project_html(meta), encoding="utf-8")
+        if isinstance(changes.get("add_items"), list):
+            for it in changes["add_items"]:
+                if isinstance(it, dict) and it.get("name"):
+                    menu_items.append(it)
 
-        if replacements and index_path.is_file():
-            content = index_path.read_text(encoding="utf-8")
-            for rep in replacements:
-                old = str(rep.get("old") or "")
-                new = str(rep.get("new") or "")
-                if old:
-                    content = content.replace(old, new)
-            index_path.write_text(content, encoding="utf-8")
+        if changes.get("remove_item"):
+            rem = changes["remove_item"]
+            if isinstance(rem, int) and 1 <= rem <= len(menu_items):
+                menu_items.pop(rem - 1)
+            else:
+                needle = str(rem).lower().strip()
+                menu_items[:] = [it for it in menu_items if needle not in str(it.get("name", "")).lower()]
 
-        self.save_meta(slug, meta)
-        return meta
+        # Suporta update_item_price (dict único ou lista) e update_item (mais completo)
+        updates_list = []
+        if isinstance(changes.get("update_item_price"), dict):
+            updates_list.append(changes["update_item_price"])
+        elif isinstance(changes.get("update_item_price"), list):
+            updates_list.extend(x for x in changes["update_item_price"] if isinstance(x, dict))
+        if isinstance(changes.get("update_item"), dict):
+            updates_list.append(changes["update_item"])
+        elif isinstance(changes.get("update_items"), list):
+            updates_list.extend(x for x in changes["update_items"] if isinstance(x, dict))
+
+        for upd in updates_list:
+            target = None
+            idx_val = upd.get("index") or upd.get("item_index") or upd.get("position")
+            raw_name = str(upd.get("name") or upd.get("target") or "").strip().lower()
+
+            # Detecta expressões posicionais em português ("primeiro", "1º", "segundo", "último")
+            if idx_val is None and raw_name:
+                pos_words = {
+                    "primeiro": 1, "1o": 1, "1º": 1, "segundo": 2, "2o": 2, "2º": 2,
+                    "terceiro": 3, "3o": 3, "3º": 3, "quarto": 4, "4o": 4, "4º": 4,
+                    "quinto": 5, "5o": 5, "5º": 5, "ultimo": -1, "último": -1,
+                }
+                for word, num in pos_words.items():
+                    if word in raw_name:
+                        idx_val = num
+                        break
+
+            cat_filter = str(upd.get("category") or "").strip().lower()
+            pool = [it for it in menu_items if not cat_filter or cat_filter in str(it.get("category", "")).lower()]
+
+            if idx_val is not None and pool:
+                try:
+                    n = int(idx_val)
+                    if n == -1:
+                        target = pool[-1]
+                    elif 1 <= n <= len(pool):
+                        target = pool[n - 1]
+                except (TypeError, ValueError):
+                    pass
+
+            if target is None and raw_name and menu_items:
+                for it in pool:
+                    if raw_name in str(it.get("name", "")).lower():
+                        target = it
+                        break
+                # Fallback por palavras-chave parciais
+                if target is None:
+                    words = [w for w in re.findall(r"[a-zA-ZÀ-ÿ0-9]{3,}", raw_name) if w not in ("item", "hamburguer", "hambúrguer", "pizza", "prato", "produto")]
+                    for it in pool:
+                        iname = str(it.get("name", "")).lower()
+                        if words and any(w in iname for w in words):
+                            target = it
+                            break
+
+            if target is not None:
+                if upd.get("new_name"):
+                    target["name"] = str(upd["new_name"]).strip()
+                if upd.get("price") is not None:
+                    target["price"] = normalize_price(upd["price"])
+                if upd.get("old_price") is not None:
+                    target["old_price"] = normalize_price(upd["old_price"])
+                if upd.get("desc") or upd.get("description"):
+                    target["desc"] = str(upd.get("desc") or upd.get("description")).strip()
+                if isinstance(upd.get("addons"), list):
+                    target.setdefault("addons", []).extend(upd["addons"])
+                if isinstance(upd.get("variants"), list):
+                    target["variants"] = upd["variants"]
+
+        meta["items"] = menu_items
+
+        # 5. Manipulação de blocos / seções (trocar hero, adicionar ou remover seção)
+        if changes.get("hero_style"):
+            new_hero = str(changes["hero_style"]).strip().lower()
+            for sec in meta.get("sections", []):
+                if str(sec.get("block", "")).startswith("hero_"):
+                    sec["block"] = new_hero
+                    break
+
+        if isinstance(changes.get("add_section"), dict) and changes["add_section"].get("block"):
+            new_sec = {
+                "block": str(changes["add_section"]["block"]).strip().lower(),
+                "data": changes["add_section"].get("data") if isinstance(changes["add_section"].get("data"), dict) else {},
+            }
+            meta.setdefault("sections", []).append(new_sec)
+
+        if changes.get("remove_section"):
+            rem_b = str(changes["remove_section"]).strip().lower()
+            meta["sections"] = [s for s in meta.get("sections", []) if str(s.get("block", "")).lower() != rem_b]
+
+        # 6. Personalização de Link & SEO (Open Graph WhatsApp)
+        if any(k in changes for k in ("custom_link", "repo_name", "seo_title", "seo_description")):
+            seo = meta.setdefault("seo", {})
+            link_cfg = meta.setdefault("link", {})
+            if changes.get("seo_title"):
+                seo["title"] = str(changes["seo_title"]).strip()
+            if changes.get("seo_description"):
+                seo["description"] = str(changes["seo_description"]).strip()
+            if changes.get("custom_link") or changes.get("repo_name"):
+                link_cfg["repo_name"] = slugify(str(changes.get("custom_link") or changes.get("repo_name")))
+
+        updated = self._compile_and_write(slug, meta)
+
+        # 7. Substituições diretas de texto se solicitadas
+        if isinstance(changes.get("replacements"), list):
+            index_path = self._safe_dir(slug) / "index.html"
+            if index_path.is_file():
+                txt = index_path.read_text(encoding="utf-8")
+                for rep in changes["replacements"]:
+                    if isinstance(rep, dict) and rep.get("old"):
+                        txt = txt.replace(str(rep["old"]), str(rep.get("new", "")))
+                index_path.write_text(txt, encoding="utf-8")
+
+        return updated
+
+    def clone_project(self, source_slug: str, new_name: str, overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Clona o design/estrutura de um projeto aprovado adaptando para um novo cliente."""
+        src = self.load_meta(source_slug)
+        if not src:
+            raise FileNotFoundError(f"Projeto de origem '{source_slug}' não encontrado.")
+
+        new_slug = slugify(new_name)
+        cloned = copy.deepcopy(src)
+        cloned["slug"] = new_slug
+        cloned["name"] = new_name
+        cloned["github"] = {}
+        cloned["created_at"] = utc_now()
+        cloned.setdefault("link", {})["repo_name"] = new_slug
+        cloned.setdefault("seo", {})["title"] = f"{new_name} • Oficial"
+
+        for sec in cloned.get("sections") or []:
+            if str(sec.get("block", "")).startswith("hero_"):
+                sec.setdefault("data", {})["headline"] = new_name
+
+        self._compile_and_write(new_slug, cloned)
+        if overrides:
+            return self.edit_studio_site(new_slug, overrides)
+        return self.load_meta(new_slug) or cloned
+
+    def configure_link(
+        self,
+        slug: str,
+        custom_repo_name: Optional[str] = None,
+        seo_title: Optional[str] = None,
+        seo_description: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        return self.edit_studio_site(slug, {
+            "custom_link": custom_repo_name,
+            "seo_title": seo_title,
+            "seo_description": seo_description,
+        })
+
+    def export_zip(self, slug: str) -> bytes:
+        proj_dir = self._safe_dir(slug)
+        if not proj_dir.is_dir():
+            raise FileNotFoundError(f"Projeto '{slug}' não encontrado.")
+        return build_project_zip_bytes(proj_dir)
 
     def update_github_meta(self, slug: str, github_info: Dict[str, Any]) -> Dict[str, Any]:
         meta = self.load_meta(slug) or {"slug": slugify(slug), "name": slug}
         gh = meta.setdefault("github", {})
         gh.update(github_info)
         gh["last_deployed_at"] = utc_now()
+        # Recompila para atualizar a meta tag og:url com o link oficial do GitHub Pages
+        if meta.get("sections"):
+            return self._compile_and_write(slug, meta)
         return self.save_meta(slug, meta)

@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # ==============================================================================
-# J.A.R.V.I.S. Mobile - Atualizador Rápido (sem baixar o modelo novamente)
+# J.A.R.V.I.S. Mobile - Atualizador Rápido (Fase 3 - Super Studio + OCR PT-BR)
+# Não baixa o modelo Qwen novamente!
 # ==============================================================================
 
 CYAN='\033[0;36m'
@@ -26,9 +27,24 @@ chmod +x "${INSTALL_DIR}/start.sh" "${INSTALL_DIR}/install.sh" "${INSTALL_DIR}/u
 
 if [ "$IS_TERMUX" = true ]; then
   BIN_DIR="${PREFIX}/bin"
+
   if ! command -v gh >/dev/null 2>&1; then
-    echo -e "${CYAN}[JARVIS] Instalando GitHub CLI (gh) para publicação no GitHub Pages...${NC}"
+    echo -e "${CYAN}[JARVIS] Instalando GitHub CLI (gh)...${NC}"
     pkg install -y gh
+  fi
+
+  if ! command -v tesseract >/dev/null 2>&1; then
+    echo -e "${CYAN}[JARVIS] Instalando Tesseract OCR para leitura de prints de cardápios...${NC}"
+    pkg install -y tesseract
+  fi
+
+  TESS_DIR="${PREFIX}/share/tessdata"
+  mkdir -p "${TESS_DIR}"
+  if [ ! -f "${TESS_DIR}/por.traineddata" ]; then
+    echo -e "${CYAN}[JARVIS] Baixando idioma Português (PT-BR) para o leitor OCR (~4 MB)...${NC}"
+    curl -fL --retry 3 -o "${TESS_DIR}/por.traineddata" \
+      "https://github.com/tesseract-ocr/tessdata_fast/raw/main/por.traineddata" || \
+      echo -e "${YELLOW}>> Aviso: não foi possível baixar por.traineddata agora; OCR usará idioma padrão.${NC}"
   fi
 else
   BIN_DIR="${HOME}/.local/bin"
@@ -63,11 +79,14 @@ EOF
 chmod +x "${BIN_DIR}/jarvis-github"
 
 echo ""
-echo -e "${GREEN}==================================================${NC}"
-echo -e "${GREEN}  J.A.R.V.I.S. ATUALIZADO COM SUCESSO (FASE 2)!   ${NC}"
-echo -e "${GREEN}==================================================${NC}"
-echo -e "Comandos disponíveis:"
-echo -e "  ${CYAN}jarvis${NC}         -> Iniciar o Jarvis"
-echo -e "  ${CYAN}jarvis-github${NC}  -> Conectar sua conta do GitHub (1 vez)"
-echo -e "  ${CYAN}jarvis-update${NC}  -> Atualizar para futuras fases"
+echo -e "${GREEN}======================================================${NC}"
+echo -e "${GREEN}  J.A.R.V.I.S. ATUALIZADO — FASE 3 (SUPER STUDIO)!    ${NC}"
+echo -e "${GREEN}======================================================${NC}"
+echo -e "Novidades ativadas:"
+echo -e "  • Orbe 3D Holográfico com animações suaves"
+echo -e "  • Super Studio Multi-Skill (35+ blocos, 10 backgrounds, 14 nichos)"
+echo -e "  • Leitor de prints de cardápios (OCR PT-BR offline)"
+echo -e "  • Preview Celular / Tablet / PC + Link Personalizado + QR Code + ZIP"
+echo ""
+echo -e "Digite ${CYAN}jarvis${NC} para iniciar!"
 echo ""
