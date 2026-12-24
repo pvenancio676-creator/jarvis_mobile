@@ -138,31 +138,31 @@
     </footer>
   </div>
 
-  <!-- Live Preview Overlay (Mobile / Tablet / PC + Link/QR + ZIP + Publish) -->
+  <!-- Live Preview Overlay (Mobile-first header: nada corta na tela) -->
   <div class="preview-drawer" id="previewDrawer" aria-hidden="true">
     <div class="preview-header">
-      <div class="preview-title-wrap">
-        <span class="preview-badge">SUPER STUDIO • PREVIEW AO VIVO</span>
-        <span class="preview-name" id="previewName">Nenhum projeto selecionado</span>
-      </div>
-      <div class="preview-actions">
-        <select id="projectSelect" class="project-select" aria-label="Selecionar projeto"></select>
-        <div class="viewport-switch" id="viewportSwitch" title="Testar tamanho de tela">
-          <button type="button" class="vp-btn active" data-vp="full" title="Tela inteira / PC">💻</button>
-          <button type="button" class="vp-btn" data-vp="tablet" title="Tablet (768px)">📲</button>
-          <button type="button" class="vp-btn" data-vp="mobile" title="Celular (390px)">📱</button>
+      <div class="preview-top-row">
+        <div class="preview-title-wrap">
+          <span class="preview-badge">SUPER STUDIO • PREVIEW AO VIVO</span>
+          <span class="preview-name" id="previewName">Nenhum projeto selecionado</span>
         </div>
-        <button class="util-btn" id="btnLinkQr" title="Personalizar Link, SEO e QR Code">Link & QR</button>
-        <a class="util-btn" id="btnDownloadZip" href="#" title="Baixar site em ZIP">ZIP ↓</a>
+        <div class="preview-fixed-btns">
+          <button class="icon-btn" id="btnReloadPreview" title="Recarregar preview" aria-label="Recarregar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+          </button>
+          <button class="close-preview-btn" id="btnClosePreview">Voltar</button>
+        </div>
+      </div>
+
+      <div class="preview-actions-bar">
+        <select id="projectSelect" class="project-select" aria-label="Selecionar projeto"></select>
+        <button class="publish-btn" id="btnPublishGitHub" title="Colocar site no ar no GitHub Pages">Publicar</button>
         <a id="btnOpenLive" class="live-link-btn hidden" href="#" target="_blank" rel="noopener">Online ↗</a>
-        <button class="publish-btn" id="btnPublishGitHub" title="Publicar no GitHub Pages">Publicar</button>
-        <button class="icon-btn" id="btnReloadPreview" title="Recarregar preview" aria-label="Recarregar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="23 4 23 10 17 10"></polyline>
-            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-          </svg>
-        </button>
-        <button class="close-preview-btn" id="btnClosePreview">Voltar</button>
+        <button class="util-btn" id="btnLinkQr" title="Personalizar link, prévia do WhatsApp e QR Code">Link & QR</button>
+        <a class="util-btn" id="btnDownloadZip" href="#" title="Baixar site em ZIP">ZIP ↓</a>
       </div>
     </div>
     <div class="preview-toast hidden" id="previewToast"></div>
@@ -175,43 +175,50 @@
     </div>
   </div>
 
-  <!-- Link Personalizado, SEO WhatsApp & QR Code Modal -->
+  <!-- Link Personalizado, Prévia do WhatsApp & QR Code Modal -->
   <div class="memory-drawer" id="linkQrDrawer" aria-hidden="true">
     <div class="preview-header">
-      <div class="preview-title-wrap">
-        <span class="preview-badge">LINK PERSONALIZADO & QR CODE</span>
-        <span class="preview-name" id="lqProjectTitle">Projeto</span>
+      <div class="preview-top-row">
+        <div class="preview-title-wrap">
+          <span class="preview-badge">LINK PERSONALIZADO & QR CODE</span>
+          <span class="preview-name" id="lqProjectTitle">Projeto</span>
+        </div>
+        <button class="close-preview-btn" id="btnCloseLinkQr">Fechar</button>
       </div>
-      <button class="close-preview-btn" id="btnCloseLinkQr">Fechar</button>
     </div>
 
     <div class="memory-content">
       <form id="linkSeoForm" class="mem-card">
-        <div class="mem-card-title">Personalizar Endereço & Prévia do WhatsApp</div>
-        <label class="field-lbl">Nome do Link (GitHub Pages)</label>
-        <div class="slug-preview-input">
-          <span>github.io/</span>
-          <input type="text" id="lqCustomLink" placeholder="ex: cardapio-brasa-oficial" />
-        </div>
+        <div class="mem-card-title">Personalizar Link e Prévia do WhatsApp</div>
 
-        <label class="field-lbl">Título do Cartão no WhatsApp / Navegador</label>
+        <label class="field-lbl">Final do endereço do site na internet</label>
+        <div class="slug-preview-input">
+          <span id="lqHostPrefix">github.io/</span>
+          <input type="text" id="lqCustomLink" placeholder="ex: cardapio-brasa" />
+        </div>
+        <p class="field-hint">Escolha o nome curto que vai aparecer no final do link (sem espaços ou acentos).</p>
+
+        <label class="field-lbl">Título do cartão quando enviar o link no WhatsApp</label>
         <input type="text" id="lqSeoTitle" class="mem-input" placeholder="Ex: Brasa Burger • Cardápio Digital" />
 
-        <label class="field-lbl">Descrição do Cartão no WhatsApp</label>
+        <label class="field-lbl">Frase de descrição abaixo do título no WhatsApp</label>
         <input type="text" id="lqSeoDesc" class="mem-input" placeholder="Ex: Peça seu burger artesanal com entrega rápida!" />
 
         <div class="lq-btn-row">
-          <button type="submit" class="publish-btn">Salvar Link & SEO</button>
-          <button type="button" id="btnSaveAndPublish" class="close-preview-btn">Salvar & Publicar no Ar</button>
+          <button type="button" id="btnSaveAndPublish" class="publish-btn">Publicar e Gerar QR Code</button>
+          <button type="submit" class="close-preview-btn">Só salvar rascunho</button>
         </div>
       </form>
 
       <div class="mem-card qr-card">
         <div class="mem-card-title">QR Code Pronto para Mesas / Cartão</div>
-        <p class="mem-summary" id="lqUrlDisplay">Publique o projeto para gerar o QR Code com o link online.</p>
+        <p class="mem-summary" id="lqUrlDisplay">Toque em "Publicar e Gerar QR Code" acima para colocar o site no ar e gerar o QR Code automaticamente.</p>
         <div class="qr-img-box hidden" id="lqQrBox">
           <img id="lqQrImg" alt="QR Code do site" />
-          <a id="lqQrDownload" class="publish-btn" href="#" target="_blank" rel="noopener">Abrir / Salvar QR Code (PNG)</a>
+          <div class="lq-btn-row" style="justify-content:center;">
+            <button type="button" id="btnCopyLiveUrl" class="close-preview-btn">Copiar Link</button>
+            <a id="lqQrDownload" class="publish-btn" href="#" target="_blank" rel="noopener">Salvar QR Code (PNG)</a>
+          </div>
         </div>
       </div>
     </div>
@@ -220,11 +227,13 @@
   <!-- Super Memory & System Modal Drawer -->
   <div class="memory-drawer" id="memoryDrawer" aria-hidden="true">
     <div class="preview-header">
-      <div class="preview-title-wrap">
-        <span class="preview-badge">SUPER MEMÓRIA & SISTEMA</span>
-        <span class="preview-name">Perfil Permanente + GitHub + OCR</span>
+      <div class="preview-top-row">
+        <div class="preview-title-wrap">
+          <span class="preview-badge">SUPER MEMÓRIA & SISTEMA</span>
+          <span class="preview-name">Perfil Permanente + GitHub + OCR</span>
+        </div>
+        <button class="close-preview-btn" id="btnCloseMemory">Fechar</button>
       </div>
-      <button class="close-preview-btn" id="btnCloseMemory">Fechar</button>
     </div>
 
     <div class="memory-content">

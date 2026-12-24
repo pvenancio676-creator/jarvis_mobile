@@ -26,12 +26,10 @@
   const btnMemory = document.getElementById("btnMemory");
 
   const previewDrawer = document.getElementById("previewDrawer");
-  const previewBody = document.getElementById("previewBody");
   const previewFrame = document.getElementById("previewFrame");
   const previewEmpty = document.getElementById("previewEmpty");
   const previewName = document.getElementById("previewName");
   const projectSelect = document.getElementById("projectSelect");
-  const viewportSwitch = document.getElementById("viewportSwitch");
   const btnReloadPreview = document.getElementById("btnReloadPreview");
   const btnClosePreview = document.getElementById("btnClosePreview");
   const btnPublishGitHub = document.getElementById("btnPublishGitHub");
@@ -43,6 +41,7 @@
   const linkQrDrawer = document.getElementById("linkQrDrawer");
   const btnCloseLinkQr = document.getElementById("btnCloseLinkQr");
   const lqProjectTitle = document.getElementById("lqProjectTitle");
+  const lqHostPrefix = document.getElementById("lqHostPrefix");
   const linkSeoForm = document.getElementById("linkSeoForm");
   const lqCustomLink = document.getElementById("lqCustomLink");
   const lqSeoTitle = document.getElementById("lqSeoTitle");
@@ -52,6 +51,7 @@
   const lqQrBox = document.getElementById("lqQrBox");
   const lqQrImg = document.getElementById("lqQrImg");
   const lqQrDownload = document.getElementById("lqQrDownload");
+  const btnCopyLiveUrl = document.getElementById("btnCopyLiveUrl");
 
   const memoryDrawer = document.getElementById("memoryDrawer");
   const btnCloseMemory = document.getElementById("btnCloseMemory");
@@ -70,6 +70,8 @@
   let recognition = null;
   let isRecording = false;
   let projectsCache = [];
+  let githubUsername = "";
+  let currentLiveUrl = "";
 
   function setOrbState(state, statusLabel) {
     orbStage.dataset.state = state;
@@ -200,7 +202,10 @@
         engineLabel.textContent = "CARREGANDO MODELO LOCAL...";
       }
 
-      if (data.github) memGithubStatus.textContent = data.github.message;
+      if (data.github) {
+        memGithubStatus.textContent = data.github.message;
+        if (data.github.username) githubUsername = data.github.username;
+      }
       if (data.ocr) memOcrStatus.textContent = data.ocr.message;
       if (data.memory) memStatsMsgs.textContent = String(data.memory.total_messages || 0);
       if (data.projects_dir) memProjectsDir.textContent = data.projects_dir;
@@ -320,11 +325,11 @@
 
   async function publishCurrentProject(customRepo = "") {
     const slug = projectSelect.value;
-    if (!slug) return;
+    if (!slug) return null;
 
     btnPublishGitHub.disabled = true;
     btnPublishGitHub.textContent = "Enviando...";
-    showPreviewToast("Enviando para o GitHub e ativando GitHub Pages...");
+    showPreviewToast("Enviando para o GitHub e ativando o site na internet...");
 
     try {
       const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/publish`, {
@@ -356,18 +361,23 @@
     if (!slug) return;
     const proj = projectsCache.find((p) => p.slug === slug);
     lqProjectTitle.textContent = proj ? proj.name : slug;
+    if (lqHostPrefix) {
+      lqHostPrefix.textContent = githubUsername ? `${githubUsername}.github.io/` : "github.io/";
+    }
     lqCustomLink.value = (proj && proj.custom_link) || slug;
     lqSeoTitle.value = (proj && proj.seo_title) || (proj ? proj.name : slug);
     lqSeoDesc.value = (proj && proj.seo_description) || "";
 
     if (proj && proj.pages_url) {
+      currentLiveUrl = proj.pages_url;
       lqUrlDisplay.innerHTML = `Link online atual: <a href="${escapeHtml(proj.pages_url)}" target="_blank" rel="noopener" style="color:#7ff8ff">${escapeHtml(proj.pages_url)}</a>`;
       const qrApi = `https://api.qrserver.com/v1/create-qr-code/?size=512x512&margin=16&data=${encodeURIComponent(proj.pages_url)}`;
       lqQrImg.src = qrApi;
       lqQrDownload.href = qrApi;
       lqQrBox.classList.remove("hidden");
     } else {
-      lqUrlDisplay.textContent = "Este projeto ainda está apenas local. Clique em 'Salvar & Publicar no Ar' para gerar o link e o QR Code!";
+      currentLiveUrl = "";
+      lqUrlDisplay.textContent = "Este projeto ainda está só no seu celular. Toque em 'Publicar e Gerar QR Code' acima para colocar no ar e gerar o QR Code automaticamente!";
       lqQrBox.classList.add("hidden");
     }
 
@@ -383,23 +393,37 @@
       seo_title: lqSeoTitle.value.trim(),
       seo_description: lqSeoDesc.value.trim(),
     };
-    const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/link`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.ok) {
-      alert(data.error || "Erro ao salvar configurações do link");
-      return;
-    }
-    await loadProjects(slug);
+
     if (andPublish) {
-      linkQrDrawer.classList.remove("open");
-      await publishCurrentProject(payload.custom_link);
-    } else {
-      openLinkQrModal();
-      showPreviewToast("Link personalizado e prévia do WhatsApp salvos!");
+      btnSaveAndPublish.disabled = true;
+      btnSaveAndPublish.textContent = "Publicando...";
+    }
+
+    try {
+      const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/link`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        alert(data.error || "Erro ao salvar configurações do link");
+        return;
+      }
+      await loadProjects(slug);
+
+      if (andPublish) {
+        const pub = await publishCurrentProject(payload.custom_link);
+        if (pub && pub.ok) {
+          await openLinkQrModal();
+        }
+      } else {
+        await openLinkQrModal();
+        showPreviewToast("Rascunho salvo! Quando quiser colocar no ar, toque em Publicar.");
+      }
+    } finally {
+      btnSaveAndPublish.disabled = false;
+      btnSaveAndPublish.textContent = "Publicar e Gerar QR Code";
     }
   }
 
@@ -659,16 +683,6 @@
   btnPublishGitHub.addEventListener("click", () => publishCurrentProject());
   btnLinkQr.addEventListener("click", openLinkQrModal);
 
-  viewportSwitch.addEventListener("click", (e) => {
-    const btn = e.target.closest(".vp-btn");
-    if (!btn) return;
-    const mode = btn.dataset.vp;
-    viewportSwitch.querySelectorAll(".vp-btn").forEach((b) => b.classList.toggle("active", b === btn));
-    previewBody.classList.remove("vp-mobile", "vp-tablet");
-    if (mode === "mobile") previewBody.classList.add("vp-mobile");
-    if (mode === "tablet") previewBody.classList.add("vp-tablet");
-  });
-
   btnCloseLinkQr.addEventListener("click", () => {
     linkQrDrawer.classList.remove("open");
     linkQrDrawer.setAttribute("aria-hidden", "true");
@@ -678,6 +692,19 @@
     saveLinkSettings(false);
   });
   btnSaveAndPublish.addEventListener("click", () => saveLinkSettings(true));
+
+  if (btnCopyLiveUrl) {
+    btnCopyLiveUrl.addEventListener("click", async () => {
+      if (!currentLiveUrl) return;
+      try {
+        await navigator.clipboard.writeText(currentLiveUrl);
+        btnCopyLiveUrl.textContent = "Copiado ✓";
+        setTimeout(() => (btnCopyLiveUrl.textContent = "Copiar Link"), 1800);
+      } catch {
+        prompt("Copie o link do site:", currentLiveUrl);
+      }
+    });
+  }
 
   btnMemory.addEventListener("click", async () => {
     await loadMemoryPanel();
