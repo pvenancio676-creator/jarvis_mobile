@@ -20,6 +20,9 @@
   const ocrBannerText = document.getElementById("ocrBannerText");
   const btnBuildFromOcr = document.getElementById("btnBuildFromOcr");
   const btnClearOcr = document.getElementById("btnClearOcr");
+  const voiceBanner = document.getElementById("voiceBanner");
+  const voiceBannerText = document.getElementById("voiceBannerText");
+  const btnCloseVoiceBanner = document.getElementById("btnCloseVoiceBanner");
 
   const btnVoiceToggle = document.getElementById("btnVoiceToggle");
   const btnReset = document.getElementById("btnReset");
@@ -84,11 +87,20 @@
   const crmForm = document.getElementById("crmForm");
   const crmClientsList = document.getElementById("crmClientsList");
 
+  const SpeechRecCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
   let isBusy = false;
   let voiceEnabled = false;
   let liveVoiceMode = false;
-  let recognition = null;
+  let activeRecognition = null;
   let isRecording = false;
+  let micStartWatchdog = null;
+  let voiceBannerTimer = null;
+  let silentLiveRetries = 0;
+  let preferredPtVoice = null;
+  let speakSessionId = 0;
+  let speakWatchdog = null;
+
   let projectsCache = [];
   let githubUsername = "";
   let currentLiveUrl = "";
@@ -121,6 +133,40 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;");
+  }
+
+  function formatWaUrl(raw) {
+    const digits = String(raw || "").replace(/\D+/g, "");
+    if (!digits) return "";
+    const withCountry = digits.length >= 10 && digits.length <= 11 ? `55${digits}` : digits;
+    return `https://wa.me/${withCountry}`;
+  }
+
+  function showVoiceBanner(msg, mode = "ok", autoHideMs = 0) {
+    if (!voiceBanner || !voiceBannerText) return;
+    if (voiceBannerTimer) {
+      clearTimeout(voiceBannerTimer);
+      voiceBannerTimer = null;
+    }
+    voiceBannerText.textContent = msg;
+    voiceBanner.classList.remove("hidden", "error", "warn");
+    if (mode === "error" || mode === "warn") {
+      voiceBanner.classList.add(mode);
+    }
+    if (autoHideMs > 0) {
+      voiceBannerTimer = setTimeout(() => {
+        hideVoiceBanner();
+      }, autoHideMs);
+    }
+  }
+
+  function hideVoiceBanner() {
+    if (!voiceBanner) return;
+    if (voiceBannerTimer) {
+      clearTimeout(voiceBannerTimer);
+      voiceBannerTimer = null;
+    }
+    voiceBanner.classList.add("hidden");
   }
 
   function renderMarkdown(text) {
@@ -166,41 +212,157 @@
     chatFeed.scrollTop = chatFeed.scrollHeight;
   }
 
-  function startListeningSafe() {
-    if (!recognition || isRecording || isBusy) return;
+  // ---- Sistema de Fala (TTS PT-BR robusto para Android Chrome) ----
+
+  function refreshPtBrVoice() {
+    if (!("speechSynthesis" in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return preferredPtVoice;
+    preferredPtVoice =
+      voices.find((v) => /^pt[-_]BR$/i.test(v.lang) && /google|luciana|francisca|natural/i.test(v.name)) ||
+      voices.find((v) => /^pt[-_]BR$/i.test(v.lang)) ||
+      voices.find((v) => /^pt/i.test(v.lang)) ||
+      null;
+    return preferredPtVoice;
+  }
+
+  if ("speechSynthesis" in window) {
+    refreshPtBrVoice();
+    if ("onvoiceschanged" in window.speechSynthesis) {
+      window.speechSynthesis.onvoiceschanged = refreshPtBrVoice;
+    }
+  }
+
+  function unlockSpeechSynthesis() {
+    if (!("speechSynthesis" in window)) return;
     try {
-      recognition.start();
+      refreshPtBrVoice();
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
     } catch {}
   }
 
-  function speakText(text) {
-    const shouldSpeak = voiceEnabled || liveVoiceMode;
+  function stopSpeaking() {
+    speakSessionId += 1;
+    if (speakWatchdog) {
+      clearTimeout(speakWatchdog);
+      speakWatchdog = null;
+    }
+    if ("speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
+  }
+
+  function cleanTextForSpeech(text) {
+    return String(text || "")
+      .replace(/```[\s\S]*?```/g, " Conteúdo pronto na tela. ")
+      .replace(/https?:\/\/\S+/g, " link disponível na tela ")
+      .replace(/[*`#_~>|]/g, " ")
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function splitSpeechChunks(text, maxLen = 190, maxChunks = 4) {
+    const sentences = text.match(/[^.!?\n]+[.!?]?/g) || [text];
+    const chunks = [];
+    let current = "";
+    for (const raw of sentences) {
+      const piece = raw.trim();
+      if (!piece) continue;
+      if ((current + " " + piece).trim().length <= maxLen) {
+        current = (current + " " + piece).trim();
+      } else {
+        if (current) chunks.push(current);
+        current = piece.slice(0, maxLen);
+        if (chunks.length >= maxChunks) break;
+      }
+    }
+    if (current && chunks.length < maxChunks) chunks.push(current);
+    return chunks;
+  }
+
+  function speakText(text, force = false) {
+    const shouldSpeak = force || voiceEnabled || liveVoiceMode;
     if (!shouldSpeak || !("speechSynthesis" in window)) {
-      if (liveVoiceMode && !isBusy) setTimeout(startListeningSafe, 450);
+      if (liveVoiceMode && !isBusy) setTimeout(() => startListeningSafe(false), 450);
       return;
     }
-    try {
-      window.speechSynthesis.cancel();
-      const clean = text
-        .replace(/```[\s\S]*?```/g, "mensagem pronta na tela")
-        .replace(/https?:\/\/\S+/g, "link disponível na tela")
-        .replace(/[*`#_]/g, "");
-      const utter = new SpeechSynthesisUtterance(clean.slice(0, 600));
-      utter.lang = "pt-BR";
-      utter.rate = 1.05;
-      utter.onstart = () => setOrbState("speaking", "J.A.R.V.I.S. FALANDO...");
-      utter.onend = () => {
-        if (!isBusy) {
-          if (liveVoiceMode) {
-            setOrbState("listening", "CONVERSA LIVRE • PODE FALAR...");
-            setTimeout(startListeningSafe, 450);
-          } else {
-            setOrbState("idle", "SUPER STUDIO v2 • AGUARDANDO COMANDO");
-          }
+
+    const cleaned = cleanTextForSpeech(text);
+    if (!cleaned) {
+      if (liveVoiceMode && !isBusy) setTimeout(() => startListeningSafe(false), 450);
+      return;
+    }
+
+    stopSpeaking();
+    const mySession = speakSessionId;
+    const chunks = splitSpeechChunks(cleaned);
+    const voice = refreshPtBrVoice();
+
+    const finishSpeaking = () => {
+      if (mySession !== speakSessionId) return;
+      if (speakWatchdog) {
+        clearTimeout(speakWatchdog);
+        speakWatchdog = null;
+      }
+      if (!isBusy) {
+        if (liveVoiceMode) {
+          setOrbState("listening", "CONVERSA LIVRE • PODE FALAR...");
+          setTimeout(() => startListeningSafe(false), 450);
+        } else {
+          setOrbState("idle", "SUPER STUDIO v2 • AGUARDANDO COMANDO");
         }
-      };
-      window.speechSynthesis.speak(utter);
-    } catch {}
+      }
+    };
+
+    const speakNext = (idx) => {
+      if (mySession !== speakSessionId) return;
+      if (idx >= chunks.length) {
+        finishSpeaking();
+        return;
+      }
+      try {
+        const utter = new SpeechSynthesisUtterance(chunks[idx]);
+        utter.lang = (voice && voice.lang) || "pt-BR";
+        if (voice) utter.voice = voice;
+        utter.rate = 1.04;
+        utter.pitch = 1.0;
+
+        utter.onstart = () => {
+          if (mySession !== speakSessionId) return;
+          setOrbState("speaking", "J.A.R.V.I.S. FALANDO...");
+        };
+        utter.onend = () => {
+          if (mySession !== speakSessionId) return;
+          if (speakWatchdog) clearTimeout(speakWatchdog);
+          speakNext(idx + 1);
+        };
+        utter.onerror = () => {
+          if (mySession !== speakSessionId) return;
+          if (speakWatchdog) clearTimeout(speakWatchdog);
+          finishSpeaking();
+        };
+
+        if (speakWatchdog) clearTimeout(speakWatchdog);
+        // Watchdog caso o Chrome Android não dispare onend em frases longas
+        speakWatchdog = setTimeout(() => {
+          if (mySession === speakSessionId) {
+            try { window.speechSynthesis.cancel(); } catch {}
+            finishSpeaking();
+          }
+        }, Math.max(7000, chunks[idx].length * 95));
+
+        window.speechSynthesis.speak(utter);
+      } catch {
+        finishSpeaking();
+      }
+    };
+
+    speakNext(0);
   }
 
   function showPreviewToast(htmlMsg, isError = false) {
@@ -259,14 +421,15 @@
     });
   }
 
-  async function checkStatus() {
+  async function checkStatus(forceRefresh = false) {
     try {
-      const res = await fetch("/api/status");
+      const url = forceRefresh ? "/api/status?refresh=1" : "/api/status";
+      const res = await fetch(url);
       const data = await res.json();
       if (data.llm_online) {
         engineDot.className = "status-dot online";
         const ghTag = data.github && data.github.authenticated ? ` • @${data.github.username}` : "";
-        engineLabel.textContent = `${data.model_name || "QWEN 3 8B"} • ONLINE${ghTag}`;
+        engineLabel.textContent = `${data.model_name || "QWEN 3.5 2B"} • ONLINE${ghTag}`;
         if (!isBusy && orbStage.dataset.state === "error") {
           setOrbState("idle", "SUPER STUDIO v2 • AGUARDANDO COMANDO");
         }
@@ -283,9 +446,11 @@
       if (data.memory) memStatsMsgs.textContent = String(data.memory.total_messages || 0);
       if (data.projects_dir) memProjectsDir.textContent = data.projects_dir;
       if (typeof data.ocr_buffer_count === "number") updateOcrBanner(data.ocr_buffer_count);
+      return Boolean(data.llm_online);
     } catch {
       engineDot.className = "status-dot offline";
       engineLabel.textContent = "SERVIDOR OFFLINE";
+      return false;
     }
   }
 
@@ -300,7 +465,7 @@
 
   async function loadMemoryPanel() {
     try {
-      await checkStatus();
+      await checkStatus(true);
       const res = await fetch("/api/memory");
       const data = await res.json();
       const profile = data.profile || [];
@@ -328,7 +493,7 @@
       memSummaryText.textContent =
         data.summary && data.summary.summary
           ? data.summary.summary
-          : "O resumo automático é gerado quando a conversa passa de 10 mensagens.";
+          : "O resumo automático é gerado automaticamente ao longo de conversas longas.";
     } catch {}
   }
 
@@ -359,19 +524,21 @@
       clients.forEach((c) => {
         const row = document.createElement("div");
         row.className = "crm-client-row";
-        const waBtn = c.whatsapp
-          ? `<a class="util-btn" href="https://wa.me/${escapeHtml(c.whatsapp)}" target="_blank" rel="noopener">📲 WhatsApp</a>`
+        const waHref = formatWaUrl(c.whatsapp);
+        const waBtn = waHref
+          ? `<a class="util-btn" href="${escapeHtml(waHref)}" target="_blank" rel="noopener">📲 WhatsApp</a>`
           : "";
         const linkBtn = c.site_url
           ? `<a class="live-link-btn" href="${escapeHtml(c.site_url)}" target="_blank" rel="noopener">Site ↗</a>`
           : "";
+        const recTxt = Number(c.recurring || 0) > 0 ? ` • Mensal: R$ ${Number(c.recurring).toFixed(2)}` : "";
         row.innerHTML = `
           <div class="crm-client-top">
             <div><strong>${escapeHtml(c.name)}</strong> ${c.business ? `<span class="crm-client-meta">• ${escapeHtml(c.business)}</span>` : ""}</div>
             <span class="crm-badge ${escapeHtml(c.status)}">${escapeHtml(statusLabel[c.status] || c.status)}</span>
           </div>
           <div class="crm-client-meta">
-            Valor: <strong>R$ ${Number(c.price || 0).toFixed(2)}</strong>
+            Valor: <strong>R$ ${Number(c.price || 0).toFixed(2)}</strong>${recTxt}
             ${c.renewal_date ? ` • Renovação: ${escapeHtml(c.renewal_date)}` : ""}
             ${c.notes ? ` • ${escapeHtml(c.notes)}` : ""}
           </div>
@@ -677,6 +844,10 @@
     const trimmed = text.trim();
     if (!trimmed || isBusy) return;
 
+    if (isRecording) stopListening(false);
+    stopSpeaking();
+    hideVoiceBanner();
+
     isBusy = true;
     btnSend.disabled = true;
     promptInput.value = "";
@@ -686,9 +857,10 @@
     appendMessage("user", trimmed);
     const assistantBubble = appendMessage("assistant", "...");
     let accumulated = "";
+    let completedCleanly = false;
 
     setOrbState("thinking", "CONSULTANDO SUPER MEMÓRIA & SKILLS...");
-    addStep("Qwen3 + Multi-Skill");
+    addStep("Qwen 3.5 Turbo");
 
     try {
       const response = await fetch("/api/chat", {
@@ -737,8 +909,8 @@
             setOrbState("error", payload.message || "ERRO NO NÚCLEO");
             assistantBubble.innerHTML = renderMarkdown(accumulated || `⚠️ ${payload.message}`);
           } else if (payload.type === "done") {
+            completedCleanly = true;
             setOrbState("idle", "TAREFA CONCLUÍDA • AGUARDANDO COMANDO");
-            if (accumulated) speakText(accumulated);
             checkStatus();
           }
         }
@@ -751,12 +923,23 @@
     } finally {
       isBusy = false;
       btnSend.disabled = false;
+
+      if (completedCleanly && accumulated) {
+        speakText(accumulated);
+      } else if (completedCleanly && liveVoiceMode) {
+        setTimeout(() => startListeningSafe(false), 500);
+      }
+
       setTimeout(() => {
-        if (!isBusy && !liveVoiceMode) {
+        if (
+          !isBusy &&
+          !liveVoiceMode &&
+          orbStage.dataset.state !== "error" &&
+          orbStage.dataset.state !== "speaking" &&
+          orbStage.dataset.state !== "listening"
+        ) {
           clearSteps();
-          if (orbStage.dataset.state !== "error") {
-            setOrbState("idle", "SUPER STUDIO v2 • AGUARDANDO COMANDO");
-          }
+          setOrbState("idle", "SUPER STUDIO v2 • AGUARDANDO COMANDO");
         }
       }, 3200);
     }
@@ -767,75 +950,305 @@
     promptInput.style.height = Math.min(promptInput.scrollHeight, 120) + "px";
   }
 
-  function initSpeechRecognition() {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      btnMic.style.opacity = "0.45";
-      btnLiveVoice.style.opacity = "0.45";
+  // ---- Sistema de Escuta (Microfone PT-BR confiável no Chrome Android) ----
+
+  async function requestMicPermissionFallback() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return false;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((t) => t.stop());
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function stopListening(resetOrb = true) {
+    if (micStartWatchdog) {
+      clearTimeout(micStartWatchdog);
+      micStartWatchdog = null;
+    }
+    isRecording = false;
+    btnMic.classList.remove("recording");
+    if (activeRecognition) {
+      const rec = activeRecognition;
+      rec._jarvisCancelled = true;
+      activeRecognition = null;
+      try {
+        rec.abort();
+      } catch {
+        try { rec.stop(); } catch {}
+      }
+    }
+    if (resetOrb && !isBusy) {
+      setOrbState("idle", "SUPER STUDIO v2 • AGUARDANDO COMANDO");
+    }
+  }
+
+  function finishListeningAndSend() {
+    if (!activeRecognition) {
+      stopListening(true);
+      return;
+    }
+    btnMic.classList.remove("recording");
+    showVoiceBanner("🎙️ Finalizando captura...", "ok");
+    try {
+      activeRecognition.stop();
+    } catch {
+      stopListening(true);
+    }
+  }
+
+  function startListeningSafe(fromUserGesture = false) {
+    if (isBusy) {
+      if (fromUserGesture) {
+        showVoiceBanner("Aguarde o Jarvis terminar a resposta atual.", "warn", 3000);
+      }
       return;
     }
 
-    recognition = new SpeechRec();
-    recognition.lang = "pt-BR";
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
+    if (!SpeechRecCtor) {
+      showVoiceBanner(
+        "Seu navegador atual não suporta o botão de microfone. Abra http://localhost:8000 no Google Chrome (ou use o microfone do teclado Gboard).",
+        "error"
+      );
+      if (liveVoiceMode) {
+        liveVoiceMode = false;
+        btnLiveVoice.classList.remove("live-on");
+      }
+      return;
+    }
 
-    recognition.onstart = () => {
-      isRecording = true;
-      btnMic.classList.add("recording");
+    if (window.isSecureContext === false) {
+      showVoiceBanner(
+        "O microfone só funciona no endereço seguro http://localhost:8000. Abra o Jarvis por localhost.",
+        "error"
+      );
+      return;
+    }
+
+    if (isRecording) {
+      finishListeningAndSend();
+      return;
+    }
+
+    // Libera foco de áudio no Android antes de abrir o microfone
+    stopSpeaking();
+
+    const rec = new SpeechRecCtor();
+    rec._jarvisCancelled = false;
+    activeRecognition = rec;
+    rec.lang = "pt-BR";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+
+    let started = false;
+    let capturedFinal = "";
+    let capturedInterim = "";
+    let hadFatalError = false;
+    let handledEnd = false;
+
+    isRecording = true;
+    btnMic.classList.add("recording");
+    setOrbState("listening", liveVoiceMode ? "CONVERSA LIVRE • OUVINDO..." : "OUVINDO VOCÊ...");
+    showVoiceBanner(
+      liveVoiceMode ? "🎙️ Conversa Livre ativa — pode falar agora!" : "🎙️ Ouvindo... fale agora e toque de novo para enviar.",
+      "ok"
+    );
+
+    if (micStartWatchdog) clearTimeout(micStartWatchdog);
+    micStartWatchdog = setTimeout(() => {
+      if (activeRecognition === rec && !started) {
+        hadFatalError = true;
+        stopListening(true);
+        showVoiceBanner(
+          "O serviço de voz do Android não respondeu. Confira se você está no Google Chrome com permissão de Microfone liberada e internet ativa.",
+          "error"
+        );
+      }
+    }, 6000);
+
+    rec.onstart = () => {
+      if (activeRecognition !== rec || rec._jarvisCancelled) return;
+      started = true;
+      if (micStartWatchdog) {
+        clearTimeout(micStartWatchdog);
+        micStartWatchdog = null;
+      }
       setOrbState("listening", liveVoiceMode ? "CONVERSA LIVRE • OUVINDO..." : "OUVINDO VOCÊ...");
     };
 
-    recognition.onresult = (event) => {
-      const transcript = event.results[0][0].transcript;
-      promptInput.value = transcript;
-      autoResizeTextarea();
-      sendPrompt(transcript);
+    rec.onresult = (event) => {
+      if (activeRecognition !== rec || rec._jarvisCancelled) return;
+      silentLiveRetries = 0;
+      let fin = "";
+      let inter = "";
+      for (let i = 0; i < event.results.length; i++) {
+        const res = event.results[i];
+        const txt = res && res[0] ? res[0].transcript : "";
+        if (res.isFinal) fin += txt + " ";
+        else inter += txt;
+      }
+      capturedFinal = fin.trim();
+      capturedInterim = inter.trim();
+      const liveText = (capturedFinal + " " + capturedInterim).trim();
+      if (liveText) {
+        promptInput.value = liveText;
+        autoResizeTextarea();
+        showVoiceBanner(`🎙️ "${liveText}"`, "ok");
+      }
     };
 
-    recognition.onerror = () => {
+    rec.onerror = async (event) => {
+      if (activeRecognition !== rec || rec._jarvisCancelled) return;
+      const errCode = (event && event.error) || "unknown";
+      if (micStartWatchdog) {
+        clearTimeout(micStartWatchdog);
+        micStartWatchdog = null;
+      }
+
+      if (errCode === "aborted") {
+        return;
+      }
+
+      if (errCode === "no-speech") {
+        silentLiveRetries += 1;
+        if (!liveVoiceMode) {
+          showVoiceBanner("Não ouvi nenhuma fala. Toque no microfone e fale um pouco mais perto.", "warn", 4500);
+        } else if (silentLiveRetries >= 3) {
+          hadFatalError = true;
+          liveVoiceMode = false;
+          btnLiveVoice.classList.remove("live-on");
+          showVoiceBanner("Conversa Livre pausada por silêncio. Toque no ícone de ondas no topo para retomar.", "warn", 5000);
+        }
+        return;
+      }
+
+      hadFatalError = true;
+      if (errCode === "not-allowed" || errCode === "service-not-allowed") {
+        const granted = fromUserGesture ? await requestMicPermissionFallback() : false;
+        if (granted) {
+          showVoiceBanner(
+            "Permissão de microfone liberada! Toque no botão de microfone novamente para falar.",
+            "ok",
+            6000
+          );
+        } else {
+          showVoiceBanner(
+            "Microfone bloqueado no navegador. Toque no ícone ao lado de localhost:8000 → Permissões → Microfone → Permitir (e libere o microfone para o app Google no Android).",
+            "error"
+          );
+        }
+        if (liveVoiceMode) {
+          liveVoiceMode = false;
+          btnLiveVoice.classList.remove("live-on");
+        }
+      } else if (errCode === "audio-capture") {
+        showVoiceBanner("Microfone indisponível ou sendo usado por outro app no momento.", "error", 6000);
+      } else if (errCode === "network") {
+        showVoiceBanner(
+          "O reconhecimento de voz do Chrome precisa de internet (ou idioma PT-BR baixado no app Google).",
+          "error",
+          7000
+        );
+      } else {
+        showVoiceBanner(`Erro no microfone (${errCode}). Tente novamente ou use o microfone do teclado.`, "error", 6000);
+      }
+    };
+
+    rec.onend = () => {
+      if (handledEnd) return;
+      handledEnd = true;
+      if (micStartWatchdog) {
+        clearTimeout(micStartWatchdog);
+        micStartWatchdog = null;
+      }
+      if (activeRecognition === rec) {
+        activeRecognition = null;
+      }
       isRecording = false;
       btnMic.classList.remove("recording");
+
+      if (rec._jarvisCancelled) {
+        return;
+      }
+
+      const spoken = (capturedFinal || capturedInterim).trim();
+      if (spoken && !isBusy) {
+        silentLiveRetries = 0;
+        hideVoiceBanner();
+        sendPrompt(spoken);
+        return;
+      }
+
       if (!isBusy) {
-        if (liveVoiceMode) {
-          setTimeout(startListeningSafe, 900);
+        if (liveVoiceMode && !hadFatalError && silentLiveRetries < 3) {
+          setOrbState("listening", "CONVERSA LIVRE • AGUARDANDO VOZ...");
+          setTimeout(() => startListeningSafe(false), 750);
         } else {
           setOrbState("idle", "SUPER STUDIO v2 • AGUARDANDO COMANDO");
+          if (!hadFatalError && !spoken) {
+            hideVoiceBanner();
+          }
         }
       }
     };
 
-    recognition.onend = () => {
-      isRecording = false;
-      btnMic.classList.remove("recording");
-      if (!isBusy && !liveVoiceMode) {
-        setOrbState("idle", "SUPER STUDIO v2 • AGUARDANDO COMANDO");
-      }
-    };
+    try {
+      rec.start();
+    } catch (err) {
+      hadFatalError = true;
+      stopListening(true);
+      showVoiceBanner(`Não foi possível iniciar o microfone: ${err.message || err}.`, "error", 6000);
+    }
+  }
+
+  function initSpeechUiHints() {
+    if (!SpeechRecCtor) {
+      btnMic.style.opacity = "0.55";
+      btnLiveVoice.style.opacity = "0.55";
+      btnMic.title = "Abra no Google Chrome para usar o microfone";
+    }
   }
 
   // Event Listeners
   chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
+    unlockSpeechSynthesis();
     sendPrompt(promptInput.value);
   });
   promptInput.addEventListener("input", autoResizeTextarea);
   promptInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
+      unlockSpeechSynthesis();
       sendPrompt(promptInput.value);
     }
   });
 
   document.querySelectorAll(".chip").forEach((chip) => {
-    chip.addEventListener("click", () => sendPrompt(chip.dataset.prompt || chip.textContent));
+    chip.addEventListener("click", () => {
+      unlockSpeechSynthesis();
+      sendPrompt(chip.dataset.prompt || chip.textContent);
+    });
   });
+
+  if (btnCloseVoiceBanner) {
+    btnCloseVoiceBanner.addEventListener("click", () => {
+      if (isRecording) stopListening(true);
+      hideVoiceBanner();
+    });
+  }
 
   btnUploadPrint.addEventListener("click", () => ocrFileInput.click());
   ocrFileInput.addEventListener("change", () => {
     if (ocrFileInput.files && ocrFileInput.files[0]) handlePrintUpload(ocrFileInput.files[0]);
   });
   btnBuildFromOcr.addEventListener("click", () => {
+    unlockSpeechSynthesis();
     sendPrompt("Monta um cardápio digital completo e profissional usando todos os itens e preços dos prints que eu enviei.");
   });
   btnClearOcr.addEventListener("click", async () => {
@@ -844,35 +1257,61 @@
   });
 
   btnMic.addEventListener("click", () => {
-    if (!recognition) { alert("Use o Google Chrome no Android para ativar o microfone."); return; }
-    if (isRecording) recognition.stop();
-    else startListeningSafe();
+    unlockSpeechSynthesis();
+    if (isRecording) {
+      finishListeningAndSend();
+    } else {
+      startListeningSafe(true);
+    }
   });
 
   btnLiveVoice.addEventListener("click", () => {
-    if (!recognition) { alert("Use o Google Chrome no Android para o Modo Conversa Livre."); return; }
+    unlockSpeechSynthesis();
+    if (!SpeechRecCtor) {
+      showVoiceBanner(
+        "Modo Conversa Livre requer Google Chrome no Android. Abra http://localhost:8000 no Chrome.",
+        "error"
+      );
+      return;
+    }
     liveVoiceMode = !liveVoiceMode;
+    silentLiveRetries = 0;
     btnLiveVoice.classList.toggle("live-on", liveVoiceMode);
     if (liveVoiceMode) {
       voiceEnabled = true;
       btnVoiceToggle.classList.add("active");
       setOrbState("listening", "CONVERSA LIVRE ATIVADA • PODE FALAR...");
-      startListeningSafe();
+      startListeningSafe(true);
     } else {
-      if (isRecording) recognition.stop();
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      stopListening(false);
+      stopSpeaking();
+      hideVoiceBanner();
       setOrbState("idle", "CONVERSA LIVRE DESATIVADA");
     }
   });
 
   btnVoiceToggle.addEventListener("click", () => {
+    unlockSpeechSynthesis();
     voiceEnabled = !voiceEnabled;
     btnVoiceToggle.classList.toggle("active", voiceEnabled);
-    if (!voiceEnabled && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (voiceEnabled) {
+      if (!("speechSynthesis" in window)) {
+        showVoiceBanner("Seu navegador não suporta síntese de voz (TTS).", "warn", 4500);
+      } else {
+        showVoiceBanner("🔊 Voz do J.A.R.V.I.S. ativada!", "ok", 2600);
+        speakText("Voz do Jarvis ativada.", true);
+      }
+    } else {
+      stopSpeaking();
+      showVoiceBanner("🔇 Voz desativada.", "warn", 2000);
+    }
   });
 
   btnReset.addEventListener("click", async () => {
     if (isBusy) return;
+    stopListening(false);
+    stopSpeaking();
+    hideVoiceBanner();
     await fetch("/api/reset", { method: "POST" }).catch(() => {});
     chatFeed.querySelectorAll(".msg").forEach((m) => m.remove());
     if (welcomeCard) welcomeCard.hidden = false;
@@ -973,11 +1412,13 @@
   });
   crmForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const recEl = document.getElementById("crmRecurring");
     const payload = {
       name: document.getElementById("crmName").value.trim(),
       business: document.getElementById("crmBusiness").value.trim(),
       whatsapp: document.getElementById("crmWhatsapp").value.trim(),
       price: document.getElementById("crmPrice").value || 0,
+      recurring: recEl ? recEl.value || 0 : 0,
       status: document.getElementById("crmStatus").value,
       renewal_date: document.getElementById("crmRenewal").value,
     };
@@ -991,8 +1432,16 @@
     loadCrmPanel();
   });
 
-  initSpeechRecognition();
+  async function scheduleStatusPoll() {
+    if (document.hidden) {
+      setTimeout(scheduleStatusPoll, 15000);
+      return;
+    }
+    const online = await checkStatus(false);
+    setTimeout(scheduleStatusPoll, online ? 15000 : 3500);
+  }
+
+  initSpeechUiHints();
   loadHistory();
-  checkStatus();
-  setInterval(checkStatus, 6000);
+  scheduleStatusPoll();
 })();

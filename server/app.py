@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-J.A.R.V.I.S. Mobile - Backend Server (Fase 3 - Super Studio)
+J.A.R.V.I.S. Mobile - Backend Server (Modo Turbo • Qwen 3.5 2B + Super Studio v2)
 Servidor em Python puro (zero dependências pip) integrando:
-  - Super Studio (35+ blocos, 10 backgrounds, Multi-Skill 4 camadas)
+  - Super Studio v2 (9 arquiteturas, 21 nichos, 36+ blocos, Fotos, Desfazer)
+  - Propostas Comerciais + Mini-CRM de Clientes
   - Leitor OCR local de prints de cardápios (Tesseract PT-BR)
   - Super Memória (SQLite + Perfil + Resumo Automático + FTS5)
-  - Link Personalizado + SEO WhatsApp + Exportação ZIP + GitHub Pages
+  - Link Personalizado + Prévia WhatsApp + Exportação ZIP + GitHub Pages
 """
 
 import json
@@ -37,7 +38,7 @@ UI_DIR = BASE_DIR / "ui"
 HOST = os.environ.get("JARVIS_HOST", "127.0.0.1")
 PORT = int(os.environ.get("JARVIS_PORT", "8000"))
 LLM_URL = os.environ.get("JARVIS_LLM_URL", "http://127.0.0.1:8081").rstrip("/")
-MODEL_NAME = os.environ.get("JARVIS_MODEL_NAME", "Qwen 3 8B")
+MODEL_NAME = os.environ.get("JARVIS_MODEL_NAME", "Qwen 3.5 2B")
 
 MEMORY = MemoryStore()
 PROJECTS = ProjectManager()
@@ -110,14 +111,16 @@ class JarvisHandler(BaseHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/status":
+            qs = urllib.parse.parse_qs(parsed.query)
+            force_refresh = qs.get("refresh", ["0"])[0] == "1"
             self.send_json({
                 "ok": True,
                 "phase": 4,
                 "llm_online": check_llm_online(),
                 "model_name": MODEL_NAME,
                 "projects_dir": str(PROJECTS.projects_dir),
-                "github": get_github_status(),
-                "ocr": get_ocr_status(),
+                "github": get_github_status(force=force_refresh),
+                "ocr": get_ocr_status(force=force_refresh),
                 "memory": MEMORY.get_stats(),
                 "crm": MEMORY.get_crm_summary(),
                 "ocr_buffer_count": len(AGENT._ocr_buffer),
@@ -391,7 +394,7 @@ def main():
     ocr = get_ocr_status()
     crm = MEMORY.get_crm_summary()
     print("=" * 56, flush=True)
-    print("  J.A.R.V.I.S. MOBILE - FASE 4 (SUPER STUDIO v2) ONLINE", flush=True)
+    print("  J.A.R.V.I.S. MOBILE - TURBO (SUPER STUDIO v2) ONLINE", flush=True)
     print(f"  Interface : http://{HOST}:{PORT}", flush=True)
     print(f"  Motor IA  : {LLM_URL} ({MODEL_NAME})", flush=True)
     print(f"  Projetos  : {PROJECTS.projects_dir}", flush=True)

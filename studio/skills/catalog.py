@@ -757,10 +757,13 @@ def _build_default_sections(
         ]
 
     if arch_key == "biolink_pro":
-        wa = raw_args.get("whatsapp") or ""
+        wa_digits = re.sub(r"\D+", "", str(raw_args.get("whatsapp") or ""))
+        if wa_digits and not wa_digits.startswith("55") and len(wa_digits) in (10, 11):
+            wa_digits = "55" + wa_digits
+        wa_link = f"https://wa.me/{wa_digits}" if wa_digits else "https://wa.me/"
         links = raw_args.get("links") if isinstance(raw_args.get("links"), list) and raw_args.get("links") else [
-            {"icon": "📲", "label": "Falar no WhatsApp", "sub": "Atendimento rápido agora", "href": f"https://wa.me/{wa}", "highlight": True},
-            {"icon": "⭐", "label": "Ver Portfólio & Serviços", "sub": "Conheça nosso trabalho", "href": f"https://wa.me/{wa}"},
+            {"icon": "📲", "label": "Falar no WhatsApp", "sub": "Atendimento rápido agora", "href": wa_link, "highlight": True},
+            {"icon": "⭐", "label": "Ver Portfólio & Serviços", "sub": "Conheça nosso trabalho", "href": wa_link},
             {"icon": "📍", "label": "Como Chegar / Localização", "sub": "Abrir rota no Google Maps", "href": "https://maps.google.com"},
             {"icon": "📸", "label": "Seguir no Instagram", "sub": "Bastidores e novidades", "href": "https://instagram.com"},
         ]

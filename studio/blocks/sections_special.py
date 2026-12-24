@@ -188,7 +188,8 @@ def render_special_block(
 """
 
     elif block_id == "countdown_offer":
-        hours = int(data.get("hours", 12))
+        raw_h = "".join(ch for ch in str(data.get("hours") if data.get("hours") is not None else 12) if ch.isdigit())
+        hours = max(1, min(168, int(raw_h))) if raw_h else 12
         coupon_code = html.escape(str(data.get("coupon_code") or "PRIMEIRA10"))
         cta_lbl = html.escape(str(data.get("cta_text") or "Aproveitar Oferta"))
         cta_href = html.escape(str(data.get("cta_href") or ("#cardapio" if blueprint.get("type") in ("cardapio", "catalogo") else _wa_href(blueprint, f"Olá! Quero aproveitar a oferta com cupom {coupon_code}."))))

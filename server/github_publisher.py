@@ -9,6 +9,8 @@ import json
 import os
 import shutil
 import subprocess
+import threading
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
@@ -17,6 +19,10 @@ from projects import META_FILENAME, ProjectManager, slugify
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("JARVIS_DATA_DIR", str(BASE_DIR / "data")))
 STAGING_ROOT = DATA_DIR / "git_staging"
+
+_GH_STATUS_LOCK = threading.Lock()
+_GH_STATUS_CACHE: Dict[str, Any] = {"ts": 0.0, "value": None}
+_GH_STATUS_TTL = 120.0
 
 
 def _run(cmd, cwd: Optional[Path] = None, timeout: int = 90) -> subprocess.CompletedProcess:
@@ -29,31 +35,49 @@ def _run(cmd, cwd: Optional[Path] = None, timeout: int = 90) -> subprocess.Compl
     )
 
 
-def get_github_status() -> Dict[str, Any]:
-    """Verifica se o GitHub CLI (gh) está instalado e autenticado."""
+def get_github_status(force: bool = False) -> Dict[str, Any]:
+    """Verifica se o GitHub CLI (gh) está instalado e autenticado (com cache TTL de 120s)."""
+    now = time.monotonic()
+    with _GH_STATUS_LOCK:
+        if not force and _GH_STATUS_CACHE["value"] is not None and (now - _GH_STATUS_CACHE["ts"]) < _GH_STATUS_TTL:
+            return dict(_GH_STATUS_CACHE["value"])
+
     if not shutil.which("gh"):
-        return {
+        result = {
             "installed": False,
             "authenticated": False,
             "username": "",
             "message": "GitHub CLI (gh) não instalado. Rode 'jarvis-update' no Termux.",
         }
+    else:
+        try:
+            res = _run(["gh", "api", "user", "--jq", ".login"], timeout=10)
+            if res.returncode == 0 and res.stdout.strip():
+                result = {
+                    "installed": True,
+                    "authenticated": True,
+                    "username": res.stdout.strip(),
+                    "message": f"Conectado como @{res.stdout.strip()}",
+                }
+            else:
+                result = {
+                    "installed": True,
+                    "authenticated": False,
+                    "username": "",
+                    "message": "GitHub não conectado. Rode 'jarvis-github' no Termux para autenticar.",
+                }
+        except (subprocess.TimeoutExpired, OSError):
+            result = {
+                "installed": True,
+                "authenticated": False,
+                "username": "",
+                "message": "Sem conexão para verificar GitHub agora (tente novamente online).",
+            }
 
-    res = _run(["gh", "api", "user", "--jq", ".login"], timeout=15)
-    if res.returncode == 0 and res.stdout.strip():
-        return {
-            "installed": True,
-            "authenticated": True,
-            "username": res.stdout.strip(),
-            "message": f"Conectado como @{res.stdout.strip()}",
-        }
-
-    return {
-        "installed": True,
-        "authenticated": False,
-        "username": "",
-        "message": "GitHub não conectado. Rode 'jarvis-github' no Termux para autenticar.",
-    }
+    with _GH_STATUS_LOCK:
+        _GH_STATUS_CACHE["ts"] = time.monotonic()
+        _GH_STATUS_CACHE["value"] = result
+    return dict(result)
 
 
 def _sync_project_to_staging(project_dir: Path, staging_dir: Path):
@@ -100,7 +124,7 @@ def publish_to_github_pages(
         raise FileNotFoundError(f"O projeto '{clean_slug}' não possui index.html.")
 
     emit("Verificando conexão com o GitHub...")
-    gh_status = get_github_status()
+    gh_status = get_github_status(force=True)
     if not gh_status["authenticated"]:
         raise RuntimeError(gh_status["message"])
 

@@ -10,38 +10,54 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 from pathlib import Path
 from typing import Any, Dict, List
 
+_OCR_STATUS_LOCK = threading.Lock()
+_OCR_STATUS_CACHE: Dict[str, Any] = {"ts": 0.0, "value": None}
+_OCR_STATUS_TTL = 120.0
 
-def get_ocr_status() -> Dict[str, Any]:
-    """Verifica se o Tesseract está instalado e quais idiomas estão disponíveis."""
+
+def get_ocr_status(force: bool = False) -> Dict[str, Any]:
+    """Verifica se o Tesseract está instalado e quais idiomas estão disponíveis (com cache TTL)."""
+    now = time.monotonic()
+    with _OCR_STATUS_LOCK:
+        if not force and _OCR_STATUS_CACHE["value"] is not None and (now - _OCR_STATUS_CACHE["ts"]) < _OCR_STATUS_TTL:
+            return dict(_OCR_STATUS_CACHE["value"])
+
     tess = shutil.which("tesseract")
     if not tess:
-        return {
+        result = {
             "available": False,
             "has_portuguese": False,
             "langs": [],
             "message": "Tesseract OCR não instalado. Rode 'jarvis-update' no Termux.",
         }
+    else:
+        langs: List[str] = []
+        try:
+            res = subprocess.run([tess, "--list-langs"], capture_output=True, text=True, timeout=8)
+            for line in (res.stdout + "\n" + res.stderr).splitlines():
+                clean = line.strip()
+                if clean and not clean.lower().startswith("list of") and " " not in clean:
+                    langs.append(clean)
+        except Exception:
+            pass
 
-    langs: List[str] = []
-    try:
-        res = subprocess.run([tess, "--list-langs"], capture_output=True, text=True, timeout=8)
-        for line in (res.stdout + "\n" + res.stderr).splitlines():
-            clean = line.strip()
-            if clean and not clean.lower().startswith("list of") and " " not in clean:
-                langs.append(clean)
-    except Exception:
-        pass
+        has_por = "por" in langs
+        result = {
+            "available": True,
+            "has_portuguese": has_por,
+            "langs": langs,
+            "message": "OCR PT-BR pronto (Tesseract)" if has_por else "Tesseract ativo (idioma padrão)",
+        }
 
-    has_por = "por" in langs
-    return {
-        "available": True,
-        "has_portuguese": has_por,
-        "langs": langs,
-        "message": "OCR PT-BR pronto (Tesseract)" if has_por else "Tesseract ativo (idioma padrão)",
-    }
+    with _OCR_STATUS_LOCK:
+        _OCR_STATUS_CACHE["ts"] = time.monotonic()
+        _OCR_STATUS_CACHE["value"] = result
+    return dict(result)
 
 
 def _clean_ocr_text(raw: str) -> str:

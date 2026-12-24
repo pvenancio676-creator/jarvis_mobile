@@ -1,10 +1,10 @@
-# J.A.R.V.I.S. Mobile — Fase 4 (Qwen3-8B + Super Studio v2 + CRM)
+# J.A.R.V.I.S. Mobile — Modo Turbo (Qwen 3.5 2B + Super Studio v2 + Voz + CRM)
 
-Assistente local de IA e estúdio completo de sites rodando no Android via **Termux** (Poco M6 Pro 12GB RAM / ARM64):
+Assistente local de IA e estúdio completo de sites rodando no Android via **Termux** (otimizado para Poco M6 Pro 12GB RAM / ARM64):
 
-- **Novo Cérebro Local:** `Qwen3-8B` (`Q3_K_M`, ~4,12 GB) rodando em modo resposta direta (sem monólogo `<think>`), mantendo consumo abaixo de 4,5 GB de RAM.
-- **Orbe 3D Holográfico + Modo Conversa Livre:** esfera neural 3D em Canvas com conversa mãos-livres contínua por voz.
-- **Fotos Reais & Logo + Desfazer Versão:** envie logo, foto de capa, fotos de cada prato e fotos Antes/Depois direto da galeria do celular (com compressão automática leve) + botão **↶ Desfazer** (histórico das últimas 10 versões).
+- **Cérebro Rápido & Inteligente:** `Qwen 3.5 2B` (`Q4_K_M`, ~1,28 GB) com resposta direta (`enable_thinking=False`), reaproveitamento de **KV Cache (`cache_prompt`)**, multi-thread no prefill (`-tb 6`), injeção dinâmica de ferramentas sob demanda, auto-reparo de JSON e **atalhos instantâneos (0s)** para comandos diretos.
+- **Voz Completa (Escuta + Fala PT-BR):** microfone com transcrição ao vivo na caixa de texto, diagnóstico claro de permissões no Android Chrome, síntese de voz `pt-BR` destravada por toque e **Modo Conversa Livre** contínuo com Orbe 3D Holográfico.
+- **Fotos Reais & Logo + Desfazer Versão:** envie logo, foto de capa, fotos de cada prato e fotos Antes/Depois direto da galeria do celular (com compressão automática leve) + botão **↶ Desfazer** (últimas 10 versões).
 - **Super Studio v2 Multi-Skill (9 Arquiteturas × 21 Nichos × 36+ Blocos):**
   - Cardápio Pro com **Pizza Meio-a-Meio** e **Cupons de Desconto** (`PRIMEIRA10`, `FRETEGRATIS`), categorias/submenus, 4 layouts e carrinho completo pro WhatsApp.
   - **Slider Antes e Depois interativo**, **Convite Digital Interativo (RSVP + Contagem Regressiva)**, **Contador Regressivo de Promoção** e **Botão Compartilhar Nativo**.
@@ -14,19 +14,19 @@ Assistente local de IA e estúdio completo de sites rodando no Android via **Ter
 
 ---
 
-## Como Atualizar para a Fase 4 (1 comando no Termux)
+## Como Atualizar no Termux
 
-Aperte **`Ctrl + C`** se o Jarvis estiver rodando e digite:
+Aperte **`Ctrl + C`** se o Jarvis estiver rodando e rode:
 
 ```bash
-jarvis-update
+git -C ~/jarvis_mobile pull --ff-only && jarvis-update
 ```
 
-Ele vai:
-1. Baixar o código novo da Fase 4.
-2. Baixar o novo cérebro **`Qwen3-8B-Q3_K_M.gguf`** (~4,12 GB, com retomada automática se a internet cair).
-3. Validar que o download está 100% íntegro e **apagar automaticamente o antigo Qwen 2.5 3B** (~2 GB liberados).
+Ele vai automaticamente:
+1. Baixar o código novo (Turbo + Voz Corrigida).
+2. Baixar o **`Qwen3.5-2B-Q4_K_M.gguf`** (~1,28 GB, com retomada automática se a internet cair).
+3. Validar que o download está 100% íntegro e **apagar automaticamente os modelos antigos (`Qwen3-8B` / `Qwen 2.5 3B`)**, liberando até ~4 GB no celular!
 
-*(Nota: se você veio da Fase 3, rode `jarvis-update` mais uma vez logo após a primeira se ele mostrar a mensagem antiga, para disparar o script novo do `Qwen3-8B`!)*
+*(Nas próximas atualizações, apenas `jarvis-update` já se atualiza e reinicia sozinho!)*
 
-Depois é só rodar **`jarvis`** e abrir **http://localhost:8000**!
+Depois é só rodar **`jarvis`** e abrir **http://localhost:8000** no **Google Chrome**!

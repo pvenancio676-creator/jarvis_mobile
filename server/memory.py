@@ -221,14 +221,19 @@ class MemoryStore:
             ).fetchone()
             return dict(row) if row else None
 
-    def get_messages_to_summarize(self, session_id: str, keep_recent: int = 6) -> Optional[Dict]:
+    def get_messages_to_summarize(
+        self,
+        session_id: str,
+        keep_recent: int = 6,
+        min_batch: int = 6,
+    ) -> Optional[Dict]:
         """Retorna mensagens mais antigas ainda não resumidas se houver volume suficiente."""
         with self._lock, self._connect() as conn:
             all_rows = conn.execute(
                 "SELECT id, role, content FROM messages WHERE session_id = ? ORDER BY id ASC",
                 (session_id,),
             ).fetchall()
-            if len(all_rows) <= keep_recent + 4:
+            if len(all_rows) <= keep_recent + min_batch:
                 return None
 
             latest = conn.execute(
@@ -238,7 +243,7 @@ class MemoryStore:
             last_id = latest["up_to_msg_id"] if latest else 0
             cutoff_index = len(all_rows) - keep_recent
             candidates = [dict(r) for r in all_rows[:cutoff_index] if r["id"] > last_id]
-            if len(candidates) < 4:
+            if len(candidates) < min_batch:
                 return None
 
             return {

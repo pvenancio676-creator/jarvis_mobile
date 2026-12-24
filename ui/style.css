@@ -1156,9 +1156,98 @@ html, body {
   background: rgba(16, 185, 129, 0.22);
   color: #6ee7b7;
   box-shadow: 0 0 16px rgba(16, 185, 129, 0.4);
+  animation: micPulse 1.6s ease-in-out infinite;
+}
+
+.mic-btn.recording {
+  background: rgba(16, 185, 129, 0.28);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.7);
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.55);
+  animation: micPulse 1.15s ease-in-out infinite;
+}
+
+.voice-banner {
+  margin: 0 14px 6px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.14);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #d1fae5;
+  animation: fadeSlideIn 0.2s ease;
+}
+
+.voice-banner.error {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.15);
+  color: #fecaca;
+}
+
+.voice-banner.warn {
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+}
+
+.voice-banner #voiceBannerText {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.voice-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--emerald);
+  box-shadow: 0 0 10px var(--emerald);
+  flex-shrink: 0;
+  animation: blink 0.9s ease-in-out infinite;
+}
+
+.voice-banner.error .voice-dot {
+  background: var(--danger);
+  box-shadow: 0 0 10px var(--danger);
+  animation: none;
+}
+
+.voice-banner.warn .voice-dot {
+  background: var(--amber);
+  box-shadow: 0 0 10px var(--amber);
+  animation: none;
+}
+
+@media (max-width: 390px) {
+  .top-bar {
+    padding: 10px 10px;
+  }
+  .top-actions {
+    gap: 5px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .brand-title {
+    font-size: 13.5px;
+    letter-spacing: 1.8px;
+  }
+  .brand-sub {
+    font-size: 9px;
+  }
 }
 
 /* Animations */
+@keyframes micPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 12px rgba(16, 185, 129, 0.45); }
+  50% { transform: scale(1.06); box-shadow: 0 0 22px rgba(16, 185, 129, 0.75); }
+}
+
 @keyframes spinCW {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }

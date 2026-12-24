@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# J.A.R.V.I.S. Mobile - Instalador Automático (Fase 1)
+# J.A.R.V.I.S. Mobile - Instalador Automático (Modo Turbo: Qwen 3.5 2B)
 # Otimizado para Android + Termux (ARM64) | Poco M6 Pro (12GB RAM)
 # ==============================================================================
 
@@ -14,8 +14,9 @@ NC='\033[0m'
 
 INSTALL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODELS_DIR="${INSTALL_DIR}/models"
-MODEL_FILE="${MODELS_DIR}/Qwen3-8B-Q3_K_M.gguf"
-MODEL_URL="https://huggingface.co/unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q3_K_M.gguf"
+MODEL_FILE="${MODELS_DIR}/Qwen3.5-2B-Q4_K_M.gguf"
+MODEL_URL="https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf"
+MIN_MODEL_BYTES=1150000000
 
 IS_TERMUX=false
 if [ -n "${TERMUX_VERSION:-}" ] || [ -d "/data/data/com.termux/files/usr" ]; then
@@ -25,7 +26,7 @@ fi
 echo -e "${CYAN}"
 echo "=================================================="
 echo "        J.A.R.V.I.S. MOBILE - INSTALADOR          "
-echo "     Fase 1: Qwen 2.5 3B + Interface Animada      "
+echo "     Qwen 3.5 2B Turbo + Super Studio v2 + CRM    "
 echo "=================================================="
 echo -e "${NC}"
 
@@ -114,14 +115,14 @@ else
   fi
 fi
 
-# 4. Baixar modelo Qwen3-8B (Q3_K_M ~ 4.12 GB)
-echo -e "${CYAN}[4/5] Verificando modelo Qwen3-8B (Q3_K_M ~ 4.12 GB)...${NC}"
+# 4. Baixar modelo Qwen 3.5 2B (Q4_K_M ~ 1.28 GB)
+echo -e "${CYAN}[4/5] Verificando modelo Qwen 3.5 2B (Q4_K_M ~ 1.28 GB)...${NC}"
 mkdir -p "${MODELS_DIR}"
 
-if [ -f "${MODEL_FILE}" ] && [ "$(wc -c < "${MODEL_FILE}")" -gt 3800000000 ]; then
+if [ -f "${MODEL_FILE}" ] && [ "$(wc -c < "${MODEL_FILE}")" -gt "${MIN_MODEL_BYTES}" ]; then
   echo -e "${GREEN}>> Modelo já baixado: ${MODEL_FILE}${NC}"
 else
-  echo -e "${YELLOW}>> Baixando Qwen3-8B (Q3_K_M ~4.12 GB). Se a internet cair, rode bash install.sh novamente que ele continua de onde parou.${NC}"
+  echo -e "${YELLOW}>> Baixando Qwen 3.5 2B (Q4_K_M ~1.28 GB). Se a internet cair, rode bash install.sh novamente que ele continua de onde parou.${NC}"
   if command -v curl >/dev/null 2>&1; then
     curl -fL -C - --retry 5 --retry-delay 3 -o "${MODEL_FILE}" "${MODEL_URL}"
   else
@@ -174,6 +175,6 @@ echo "==================================================${NC}"
 echo -e "Comandos disponíveis:"
 echo -e "  ${CYAN}jarvis${NC}         -> Iniciar o Jarvis (http://localhost:8000)"
 echo -e "  ${CYAN}jarvis-github${NC}  -> Conectar sua conta do GitHub para publicar sites"
-echo -e "  ${CYAN}jarvis-update${NC}  -> Atualizar para novas versões sem baixar o modelo"
+echo -e "  ${CYAN}jarvis-update${NC}  -> Atualizar para novas versões automaticamente"
 echo -e "${YELLOW}Dica: no menu do Chrome, toque em 'Adicionar à tela inicial' para usar como app em tela cheia!${NC}"
 echo ""

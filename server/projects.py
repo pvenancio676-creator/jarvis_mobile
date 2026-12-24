@@ -367,6 +367,14 @@ class ProjectManager:
             theme["sound_fx"] = bool(changes["sound_fx"])
 
         # 3. Layout do cardápio & entrega
+        def _safe_float(val, fallback=0.0):
+            if isinstance(val, (int, float)):
+                return float(val)
+            s = str(val or "").strip()
+            s = s.replace(".", "").replace(",", ".") if "," in s else s
+            m = re.search(r"(\d+(?:\.\d+)?)", s)
+            return float(m.group(1)) if m else fallback
+
         if any(k in changes for k in ("menu_layout", "delivery_fee", "min_order", "eta")):
             for sec in meta.get("sections", []):
                 if sec.get("block") == "menu_pro":
@@ -374,9 +382,9 @@ class ProjectManager:
                     if changes.get("menu_layout"):
                         d["layout"] = str(changes["menu_layout"]).strip().lower()
                     if changes.get("delivery_fee") is not None:
-                        d["delivery_fee"] = float(changes["delivery_fee"])
+                        d["delivery_fee"] = _safe_float(changes["delivery_fee"], d.get("delivery_fee", 0.0))
                     if changes.get("min_order") is not None:
-                        d["min_order"] = float(changes["min_order"])
+                        d["min_order"] = _safe_float(changes["min_order"], d.get("min_order", 0.0))
                     if changes.get("eta"):
                         d["eta"] = str(changes["eta"])
 
@@ -526,9 +534,27 @@ class ProjectManager:
         cloned.setdefault("link", {})["repo_name"] = new_slug
         cloned.setdefault("seo", {})["title"] = f"{new_name} • Oficial"
 
+        # Remove fotos locais específicas do cliente anterior para evitar imagens quebradas
+        for img_key in ("logo", "cover_image"):
+            if str(cloned.get(img_key) or "").startswith("assets/"):
+                cloned[img_key] = ""
+        for it in cloned.get("items") or []:
+            if isinstance(it, dict) and str(it.get("image") or "").startswith("assets/"):
+                it["image"] = ""
+
         for sec in cloned.get("sections") or []:
+            if not isinstance(sec, dict):
+                continue
+            sdata = sec.setdefault("data", {})
             if str(sec.get("block", "")).startswith("hero_"):
-                sec.setdefault("data", {})["headline"] = new_name
+                sdata["headline"] = new_name
+            for k in ("before_image", "after_image"):
+                if str(sdata.get(k) or "").startswith("assets/"):
+                    sdata[k] = ""
+            if isinstance(sdata.get("items"), list):
+                for it in sdata["items"]:
+                    if isinstance(it, dict) and str(it.get("image") or "").startswith("assets/"):
+                        it["image"] = ""
 
         self._compile_and_write(new_slug, cloned)
         if overrides:

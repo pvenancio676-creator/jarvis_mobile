@@ -87,7 +87,7 @@
     <!-- Chat Feed -->
     <main class="chat-feed" id="chatFeed">
       <div class="welcome-card" id="welcomeCard">
-        <p class="welcome-tag">FASE 4 • QWEN3-8B + FOTOS + PROPOSTAS + CRM + VOZ LIVRE</p>
+        <p class="welcome-tag">MODO TURBO • QWEN 3.5 2B + SUPER STUDIO v2 + CRM + VOZ</p>
         <h1>Olá, chefe. Pronto para fechar novos projetos?</h1>
         <p class="welcome-desc">
           Crie cardápios com meio-a-meio e cupons, sites com Antes/Depois, convites RSVP, propostas comerciais ou mande um print no botão de imagem.
@@ -100,6 +100,13 @@
         </div>
       </div>
     </main>
+
+    <!-- Live Voice Feedback / Error Banner -->
+    <div class="voice-banner hidden" id="voiceBanner" role="status" aria-live="polite">
+      <span class="voice-dot"></span>
+      <span id="voiceBannerText">Ouvindo...</span>
+      <button type="button" id="btnCloseVoiceBanner" class="ocr-clear-btn">Fechar</button>
+    </div>
 
     <!-- OCR Buffer Banner -->
     <div class="ocr-banner hidden" id="ocrBanner">
@@ -351,6 +358,7 @@
           <input type="text" id="crmBusiness" placeholder="Empresa / Loja" />
           <input type="text" id="crmWhatsapp" placeholder="WhatsApp (ex: 11999999999)" />
           <input type="number" id="crmPrice" placeholder="Valor (R$)" step="1" />
+          <input type="number" id="crmRecurring" placeholder="Mensalidade (R$/mês)" step="1" />
           <select id="crmStatus" class="mem-input" style="flex:1;min-width:130px;">
             <option value="negotiating">Em negociação</option>
             <option value="closed">Fechado</option>
