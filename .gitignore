@@ -5,6 +5,9 @@ models/*.gguf
 # Build local do llama.cpp
 llama.cpp/
 
+# Banco de memória SQLite e staging git local do aparelho
+data/
+
 # Logs e cache Python
 __pycache__/
 *.pyc

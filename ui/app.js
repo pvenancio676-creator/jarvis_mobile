@@ -13,6 +13,7 @@
   const btnVoiceToggle = document.getElementById("btnVoiceToggle");
   const btnReset = document.getElementById("btnReset");
   const btnProjects = document.getElementById("btnProjects");
+  const btnMemory = document.getElementById("btnMemory");
 
   const previewDrawer = document.getElementById("previewDrawer");
   const previewFrame = document.getElementById("previewFrame");
@@ -21,12 +22,26 @@
   const projectSelect = document.getElementById("projectSelect");
   const btnReloadPreview = document.getElementById("btnReloadPreview");
   const btnClosePreview = document.getElementById("btnClosePreview");
+  const btnPublishGitHub = document.getElementById("btnPublishGitHub");
+  const btnOpenLive = document.getElementById("btnOpenLive");
+  const previewToast = document.getElementById("previewToast");
+
+  const memoryDrawer = document.getElementById("memoryDrawer");
+  const btnCloseMemory = document.getElementById("btnCloseMemory");
+  const memGithubStatus = document.getElementById("memGithubStatus");
+  const memStatsMsgs = document.getElementById("memStatsMsgs");
+  const memProjectsDir = document.getElementById("memProjectsDir");
+  const memoryForm = document.getElementById("memoryForm");
+  const memKey = document.getElementById("memKey");
+  const memValue = document.getElementById("memValue");
+  const memFactsList = document.getElementById("memFactsList");
+  const memSummaryText = document.getElementById("memSummaryText");
 
   let isBusy = false;
   let voiceEnabled = false;
   let recognition = null;
   let isRecording = false;
-  let currentPreviewUrl = "";
+  let projectsCache = [];
 
   function setOrbState(state, statusLabel) {
     orbStage.dataset.state = state;
@@ -58,14 +73,16 @@
 
   function renderMarkdown(text) {
     let html = escapeHtml(text);
-    // Code blocks
     html = html.replace(/```([\w-]*)\n([\s\S]*?)```/g, (_, _lang, code) => {
       return `<pre><code>${code.trim()}</code></pre>`;
     });
-    // Inline code
     html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
-    // Bold
     html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    // Links clicáveis (ex: GitHub Pages)
+    html = html.replace(
+      /(https?:\/\/[^\s<)]+)/g,
+      '<a href="$1" target="_blank" rel="noopener">$1</a>'
+    );
     return html;
   }
 
@@ -102,7 +119,10 @@
     if (!voiceEnabled || !("speechSynthesis" in window)) return;
     try {
       window.speechSynthesis.cancel();
-      const clean = text.replace(/```[\s\S]*?```/g, "código gerado").replace(/[*`#_]/g, "");
+      const clean = text
+        .replace(/```[\s\S]*?```/g, "código gerado")
+        .replace(/https?:\/\/\S+/g, "link disponível na tela")
+        .replace(/[*`#_]/g, "");
       const utter = new SpeechSynthesisUtterance(clean);
       utter.lang = "pt-BR";
       utter.rate = 1.05;
@@ -116,13 +136,24 @@
     }
   }
 
+  function showPreviewToast(htmlMsg, isError = false) {
+    previewToast.innerHTML = htmlMsg;
+    previewToast.classList.toggle("error", isError);
+    previewToast.classList.remove("hidden");
+  }
+
+  function hidePreviewToast() {
+    previewToast.classList.add("hidden");
+  }
+
   async function checkStatus() {
     try {
       const res = await fetch("/api/status");
       const data = await res.json();
       if (data.llm_online) {
         engineDot.className = "status-dot online";
-        engineLabel.textContent = `${data.model_name || "QWEN 2.5 3B"} • ONLINE`;
+        const ghTag = data.github && data.github.authenticated ? ` • GH @${data.github.username}` : "";
+        engineLabel.textContent = `${data.model_name || "QWEN 2.5 3B"} • ONLINE${ghTag}`;
         if (!isBusy && orbStage.dataset.state === "error") {
           setOrbState("idle", "SISTEMA PRONTO • AGUARDANDO COMANDO");
         }
@@ -130,9 +161,69 @@
         engineDot.className = "status-dot";
         engineLabel.textContent = "CARREGANDO MODELO LOCAL...";
       }
+
+      if (data.github) {
+        memGithubStatus.textContent = data.github.message;
+      }
+      if (data.memory) {
+        memStatsMsgs.textContent = String(data.memory.total_messages || 0);
+      }
+      if (data.projects_dir) {
+        memProjectsDir.textContent = data.projects_dir;
+      }
     } catch {
       engineDot.className = "status-dot offline";
       engineLabel.textContent = "SERVIDOR OFFLINE";
+    }
+  }
+
+  async function loadHistory() {
+    try {
+      const res = await fetch("/api/history");
+      const data = await res.json();
+      const msgs = data.messages || [];
+      if (msgs.length > 0) {
+        msgs.forEach((m) => appendMessage(m.role, m.content));
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  async function loadMemoryPanel() {
+    try {
+      await checkStatus();
+      const res = await fetch("/api/memory");
+      const data = await res.json();
+      const profile = data.profile || [];
+
+      memFactsList.innerHTML = "";
+      if (profile.length === 0) {
+        memFactsList.innerHTML =
+          '<p class="mem-summary">Nenhum fato salvo ainda. Diga no chat "lembra que meu WhatsApp é..." ou adicione acima.</p>';
+      } else {
+        profile.forEach((item) => {
+          const row = document.createElement("div");
+          row.className = "mem-fact-item";
+          row.innerHTML = `
+            <div><strong>${escapeHtml(item.key)}:</strong> ${escapeHtml(item.value)}</div>
+            <button class="mem-del-btn" data-key="${escapeHtml(item.key)}">Apagar</button>
+          `;
+          row.querySelector(".mem-del-btn").addEventListener("click", async () => {
+            await fetch(`/api/memory/${encodeURIComponent(item.key)}`, { method: "DELETE" });
+            loadMemoryPanel();
+          });
+          memFactsList.appendChild(row);
+        });
+      }
+
+      if (data.summary && data.summary.summary) {
+        memSummaryText.textContent = data.summary.summary;
+      } else {
+        memSummaryText.textContent = "O resumo automático é gerado quando a conversa passa de 10 mensagens.";
+      }
+    } catch {
+      // Ignore
     }
   }
 
@@ -140,38 +231,53 @@
     try {
       const res = await fetch("/api/projects");
       const data = await res.json();
-      const projects = data.projects || [];
+      projectsCache = data.projects || [];
 
       projectSelect.innerHTML = "";
-      if (projects.length === 0) {
+      if (projectsCache.length === 0) {
         previewEmpty.classList.remove("hidden");
         previewName.textContent = "Nenhum projeto criado";
         projectSelect.style.display = "none";
+        btnPublishGitHub.classList.add("hidden");
+        btnOpenLive.classList.add("hidden");
         return;
       }
 
       projectSelect.style.display = "block";
-      projects.forEach((p) => {
+      btnPublishGitHub.classList.remove("hidden");
+      projectsCache.forEach((p) => {
         const opt = document.createElement("option");
         opt.value = p.slug;
         opt.textContent = p.name;
         projectSelect.appendChild(opt);
       });
 
-      const targetSlug = autoOpenSlug || projects[0].slug;
+      const targetSlug = autoOpenSlug || projectsCache[0].slug;
       projectSelect.value = targetSlug;
       openProjectPreview(targetSlug, Boolean(autoOpenSlug));
     } catch {
-      // Ignore if offline
+      // Ignore
+    }
+  }
+
+  function updateLiveLinkForSlug(slug) {
+    const proj = projectsCache.find((p) => p.slug === slug);
+    if (proj && proj.pages_url) {
+      btnOpenLive.href = proj.pages_url;
+      btnOpenLive.classList.remove("hidden");
+    } else {
+      btnOpenLive.classList.add("hidden");
     }
   }
 
   function openProjectPreview(slug, openDrawer = true) {
     if (!slug) return;
-    currentPreviewUrl = `/preview/${encodeURIComponent(slug)}/?t=${Date.now()}`;
-    previewName.textContent = slug;
+    hidePreviewToast();
+    const proj = projectsCache.find((p) => p.slug === slug);
+    previewName.textContent = proj ? proj.name : slug;
     previewEmpty.classList.add("hidden");
-    previewFrame.src = currentPreviewUrl;
+    previewFrame.src = `/preview/${encodeURIComponent(slug)}/?t=${Date.now()}`;
+    updateLiveLinkForSlug(slug);
     if (openDrawer) {
       previewDrawer.classList.add("open");
       previewDrawer.setAttribute("aria-hidden", "false");
@@ -181,6 +287,37 @@
   function closePreview() {
     previewDrawer.classList.remove("open");
     previewDrawer.setAttribute("aria-hidden", "true");
+  }
+
+  async function publishCurrentProject() {
+    const slug = projectSelect.value;
+    if (!slug) return;
+
+    btnPublishGitHub.disabled = true;
+    btnPublishGitHub.textContent = "Enviando...";
+    showPreviewToast("Enviando para o GitHub e ativando GitHub Pages...");
+
+    try {
+      const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/publish`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Falha ao publicar no GitHub");
+      }
+
+      await loadProjects(slug);
+      showPreviewToast(
+        `Publicado! Link online: <a href="${escapeHtml(data.pages_url)}" target="_blank" rel="noopener">${escapeHtml(data.pages_url)}</a>`
+      );
+    } catch (err) {
+      showPreviewToast(`⚠️ ${escapeHtml(err.message)}`, true);
+    } finally {
+      btnPublishGitHub.disabled = false;
+      btnPublishGitHub.textContent = "Publicar";
+    }
   }
 
   async function sendPrompt(text) {
@@ -197,8 +334,8 @@
     const assistantBubble = appendMessage("assistant", "...");
     let accumulated = "";
 
-    setOrbState("thinking", "PROCESSANDO SOLICITAÇÃO...");
-    addStep("Conectando ao núcleo Qwen");
+    setOrbState("thinking", "CONSULTANDO SUPER MEMÓRIA...");
+    addStep("Memória SQLite");
 
     try {
       const response = await fetch("/api/chat", {
@@ -224,9 +361,7 @@
         buffer = events.pop() || "";
 
         for (const rawEvent of events) {
-          const line = rawEvent
-            .split("\n")
-            .find((l) => l.startsWith("data: "));
+          const line = rawEvent.split("\n").find((l) => l.startsWith("data: "));
           if (!line) continue;
 
           const payload = JSON.parse(line.slice(6));
@@ -236,14 +371,19 @@
             if (payload.step) addStep(payload.step);
           } else if (payload.type === "token") {
             if (accumulated === "") {
-              setOrbState("speaking", "GERANDO RESPOSTA...");
+              setOrbState("speaking", "J.A.R.V.I.S. RESPONDENDO...");
             }
             accumulated += payload.content;
             assistantBubble.innerHTML = renderMarkdown(accumulated);
             scrollToBottom();
           } else if (payload.type === "preview_ready") {
-            addStep(`Abrindo preview: ${payload.slug}`);
+            addStep(`Preview pronto: ${payload.name || payload.slug}`);
             await loadProjects(payload.slug);
+          } else if (payload.type === "github_published") {
+            addStep("Publicado no GitHub Pages!");
+            await loadProjects();
+          } else if (payload.type === "memory_updated") {
+            addStep("Super Memória atualizada");
           } else if (payload.type === "error") {
             setOrbState("error", payload.message || "ERRO NO NÚCLEO");
             assistantBubble.innerHTML = renderMarkdown(
@@ -279,7 +419,6 @@
     promptInput.style.height = Math.min(promptInput.scrollHeight, 120) + "px";
   }
 
-  // Voice Input (Web Speech API - works on Chrome Android)
   function initSpeechRecognition() {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
@@ -315,13 +454,10 @@
     recognition.onend = () => {
       isRecording = false;
       btnMic.classList.remove("recording");
-      if (!isBusy) {
-        setOrbState("idle", "SISTEMA PRONTO • AGUARDANDO COMANDO");
-      }
+      if (!isBusy) setOrbState("idle", "SISTEMA PRONTO • AGUARDANDO COMANDO");
     };
   }
 
-  // Event listeners
   chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
     sendPrompt(promptInput.value);
@@ -347,11 +483,8 @@
       alert("Use o Google Chrome no Android para ativar o microfone.");
       return;
     }
-    if (isRecording) {
-      recognition.stop();
-    } else {
-      recognition.start();
-    }
+    if (isRecording) recognition.stop();
+    else recognition.start();
   });
 
   btnVoiceToggle.addEventListener("click", () => {
@@ -369,7 +502,7 @@
     if (welcomeCard) welcomeCard.hidden = false;
     orbStage.classList.remove("compact");
     clearSteps();
-    setOrbState("idle", "MEMÓRIA REINICIADA • AGUARDANDO COMANDO");
+    setOrbState("idle", "NOVA CONVERSA • SUPER MEMÓRIA PRESERVADA");
   });
 
   btnProjects.addEventListener("click", async () => {
@@ -381,16 +514,43 @@
   btnClosePreview.addEventListener("click", closePreview);
 
   btnReloadPreview.addEventListener("click", () => {
-    if (projectSelect.value) {
-      openProjectPreview(projectSelect.value, true);
-    }
+    if (projectSelect.value) openProjectPreview(projectSelect.value, true);
   });
 
   projectSelect.addEventListener("change", () => {
     openProjectPreview(projectSelect.value, true);
   });
 
+  btnPublishGitHub.addEventListener("click", publishCurrentProject);
+
+  btnMemory.addEventListener("click", async () => {
+    await loadMemoryPanel();
+    memoryDrawer.classList.add("open");
+    memoryDrawer.setAttribute("aria-hidden", "false");
+  });
+
+  btnCloseMemory.addEventListener("click", () => {
+    memoryDrawer.classList.remove("open");
+    memoryDrawer.setAttribute("aria-hidden", "true");
+  });
+
+  memoryForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const key = memKey.value.trim();
+    const value = memValue.value.trim();
+    if (!key || !value) return;
+    await fetch("/api/memory", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key, value }),
+    });
+    memKey.value = "";
+    memValue.value = "";
+    loadMemoryPanel();
+  });
+
   initSpeechRecognition();
+  loadHistory();
   checkStatus();
-  setInterval(checkStatus, 5000);
+  setInterval(checkStatus, 6000);
 })();

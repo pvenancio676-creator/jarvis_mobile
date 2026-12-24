@@ -52,9 +52,9 @@ echo -e "${CYAN}[2/5] Atualizando sistema e instalando dependências base...${NC
 if [ "$IS_TERMUX" = true ]; then
   pkg update -y
   DEBIAN_FRONTEND=noninteractive pkg upgrade -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold"
-  pkg install -y git python curl wget
+  pkg install -y git gh python curl wget
 else
-  echo -e "${YELLOW}>> Certifique-se de ter git, python3, curl, cmake e g++/clang instalados.${NC}"
+  echo -e "${YELLOW}>> Certifique-se de ter git, gh, python3, curl, cmake e g++/clang instalados.${NC}"
 fi
 
 # 3. Instalar ou compilar llama-server (motor de IA local)
@@ -124,9 +124,9 @@ else
   echo -e "${GREEN}>> Download concluído!${NC}"
 fi
 
-# 5. Criar comandos globais 'jarvis' e 'jarvis-update'
-echo -e "${CYAN}[5/5] Criando comando global 'jarvis'...${NC}"
-chmod +x "${INSTALL_DIR}/start.sh" "${INSTALL_DIR}/install.sh" "${INSTALL_DIR}/server/app.py"
+# 5. Criar comandos globais 'jarvis', 'jarvis-update' e 'jarvis-github'
+echo -e "${CYAN}[5/5] Criando comandos globais 'jarvis', 'jarvis-update' e 'jarvis-github'...${NC}"
+chmod +x "${INSTALL_DIR}/start.sh" "${INSTALL_DIR}/install.sh" "${INSTALL_DIR}/update.sh" "${INSTALL_DIR}/server/app.py"
 
 if [ "$IS_TERMUX" = true ]; then
   BIN_DIR="${PREFIX}/bin"
@@ -143,26 +143,31 @@ chmod +x "${BIN_DIR}/jarvis"
 
 cat > "${BIN_DIR}/jarvis-update" <<EOF
 #!/usr/bin/env bash
-set -e
-cd "${INSTALL_DIR}"
-if [ -d .git ]; then
-  git pull --ff-only
-  chmod +x start.sh install.sh server/app.py
-  echo "J.A.R.V.I.S. atualizado com sucesso!"
-else
-  echo "Esta pasta foi instalada via ZIP (sem git). Baixe a nova versão e rode bash install.sh."
-fi
+exec "${INSTALL_DIR}/update.sh" "\$@"
 EOF
 chmod +x "${BIN_DIR}/jarvis-update"
+
+cat > "${BIN_DIR}/jarvis-github" <<EOF
+#!/usr/bin/env bash
+set -e
+if ! command -v gh >/dev/null 2>&1; then
+  echo "GitHub CLI (gh) não encontrado. Instale com: pkg install -y gh"
+  exit 1
+fi
+echo "Conectando o J.A.R.V.I.S. à sua conta do GitHub..."
+gh auth login -p https -w
+gh auth setup-git
+echo "GitHub conectado com sucesso! Agora o Jarvis já pode publicar seus sites no GitHub Pages."
+EOF
+chmod +x "${BIN_DIR}/jarvis-github"
 
 echo ""
 echo -e "${GREEN}=================================================="
 echo "     INSTALAÇÃO DO J.A.R.V.I.S. CONCLUÍDA!        "
 echo "==================================================${NC}"
-echo -e "Para iniciar o Jarvis a qualquer momento, digite:"
-echo -e "  ${CYAN}jarvis${NC}"
-echo ""
-echo -e "Depois abra no Chrome do celular:"
-echo -e "  ${CYAN}http://localhost:8000${NC}"
+echo -e "Comandos disponíveis:"
+echo -e "  ${CYAN}jarvis${NC}         -> Iniciar o Jarvis (http://localhost:8000)"
+echo -e "  ${CYAN}jarvis-github${NC}  -> Conectar sua conta do GitHub para publicar sites"
+echo -e "  ${CYAN}jarvis-update${NC}  -> Atualizar para novas versões sem baixar o modelo"
 echo -e "${YELLOW}Dica: no menu do Chrome, toque em 'Adicionar à tela inicial' para usar como app em tela cheia!${NC}"
 echo ""

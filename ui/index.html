@@ -26,6 +26,13 @@
       </div>
 
       <div class="top-actions">
+        <button class="icon-btn" id="btnMemory" title="Super Memória & GitHub" aria-label="Super Memória">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z"></path>
+            <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-1.98-3A2.5 2.5 0 0 0 14.5 2Z"></path>
+          </svg>
+        </button>
+
         <button class="icon-btn" id="btnVoiceToggle" title="Ativar/Desativar resposta por voz" aria-label="Alternar voz">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
@@ -44,7 +51,7 @@
           </svg>
         </button>
 
-        <button class="icon-btn" id="btnReset" title="Nova conversa" aria-label="Limpar conversa">
+        <button class="icon-btn" id="btnReset" title="Nova conversa (mantém Super Memória)" aria-label="Nova conversa">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="1 4 1 10 7 10"></polyline>
             <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
@@ -78,15 +85,15 @@
     <!-- Chat Feed -->
     <main class="chat-feed" id="chatFeed">
       <div class="welcome-card" id="welcomeCard">
-        <p class="welcome-tag">FASE 1 • NÚCLEO LOCAL QWEN 2.5</p>
-        <h1>Olá, chefe. Como posso ajudar hoje?</h1>
+        <p class="welcome-tag">FASE 2 • SUPER MEMÓRIA + PREVIEW + GITHUB PAGES</p>
+        <h1>Olá, chefe. O que vamos construir hoje?</h1>
         <p class="welcome-desc">
-          Estou rodando localmente no seu aparelho. Pergunte qualquer coisa ou teste o painel de preview ao vivo.
+          Posso lembrar suas preferências, criar e editar cardápios digitais ou sites com preview ao vivo e publicar direto no GitHub Pages.
         </p>
         <div class="quick-chips">
-          <button class="chip" data-prompt="Quem é você e o que você consegue fazer aqui no meu celular?">Apresentação do Jarvis</button>
-          <button class="chip" data-prompt="Me dê 3 ideias criativas de cardápio digital para uma hamburgueria artesanal.">Ideias de Cardápio</button>
-          <button class="chip" data-prompt="Me ajude a planejar uma landing page moderna com botão de WhatsApp.">Planejar Site</button>
+          <button class="chip" data-prompt="Cria um cardápio digital de hamburgueria artesanal chamada Brasa Burger, tema escuro com laranja e 4 itens caprichados.">Criar Cardápio Burger</button>
+          <button class="chip" data-prompt="Salva na minha memória que eu trabalho criando sites e cardápios digitais profissionais.">Salvar na Memória</button>
+          <button class="chip" data-prompt="Lista todos os meus projetos atuais.">Meus Projetos</button>
         </div>
       </div>
     </main>
@@ -106,7 +113,7 @@
         <textarea
           id="promptInput"
           rows="1"
-          placeholder="Digite um comando para o Jarvis..."
+          placeholder="Peça para criar um site, editar cores ou publicar..."
           autocomplete="off"
         ></textarea>
 
@@ -120,7 +127,7 @@
     </footer>
   </div>
 
-  <!-- Live Preview Overlay (Opens automatically when Jarvis builds a site) -->
+  <!-- Live Preview Overlay -->
   <div class="preview-drawer" id="previewDrawer" aria-hidden="true">
     <div class="preview-header">
       <div class="preview-title-wrap">
@@ -129,20 +136,71 @@
       </div>
       <div class="preview-actions">
         <select id="projectSelect" class="project-select" aria-label="Selecionar projeto"></select>
+        <a id="btnOpenLive" class="live-link-btn hidden" href="#" target="_blank" rel="noopener">Online ↗</a>
+        <button class="publish-btn" id="btnPublishGitHub" title="Publicar no GitHub Pages">Publicar</button>
         <button class="icon-btn" id="btnReloadPreview" title="Recarregar preview" aria-label="Recarregar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="23 4 23 10 17 10"></polyline>
             <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
           </svg>
         </button>
-        <button class="close-preview-btn" id="btnClosePreview">Voltar ao Jarvis</button>
+        <button class="close-preview-btn" id="btnClosePreview">Voltar</button>
       </div>
     </div>
+    <div class="preview-toast hidden" id="previewToast"></div>
     <div class="preview-body">
       <iframe id="previewFrame" title="Preview do site gerado pelo Jarvis"></iframe>
       <div class="preview-empty" id="previewEmpty">
         <p>Nenhum site ou cardápio criado ainda.</p>
-        <span>Na Fase 2 e Fase 3, os sites criados pelo Super Studio abrirão automaticamente aqui!</span>
+        <span>Peça ao Jarvis para criar um cardápio ou site que ele abre automaticamente aqui!</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Super Memory & GitHub Modal Drawer -->
+  <div class="memory-drawer" id="memoryDrawer" aria-hidden="true">
+    <div class="preview-header">
+      <div class="preview-title-wrap">
+        <span class="preview-badge">SUPER MEMÓRIA & SISTEMA</span>
+        <span class="preview-name">Perfil Permanente + GitHub</span>
+      </div>
+      <button class="close-preview-btn" id="btnCloseMemory">Fechar</button>
+    </div>
+
+    <div class="memory-content">
+      <div class="mem-card">
+        <div class="mem-card-title">Status das Integrações</div>
+        <div class="mem-status-row">
+          <span>GitHub Pages:</span>
+          <strong id="memGithubStatus">Verificando...</strong>
+        </div>
+        <div class="mem-status-row">
+          <span>Mensagens na memória longa:</span>
+          <strong id="memStatsMsgs">0</strong>
+        </div>
+        <div class="mem-status-row">
+          <span>Pasta de Projetos:</span>
+          <code id="memProjectsDir">-</code>
+        </div>
+      </div>
+
+      <div class="mem-card">
+        <div class="mem-card-title">Adicionar Fato Permanente</div>
+        <form id="memoryForm" class="mem-form">
+          <input type="text" id="memKey" placeholder="Ex: nome, whatsapp, estilo" required />
+          <input type="text" id="memValue" placeholder="Ex: 11999999999" required />
+          <button type="submit" class="publish-btn">Salvar</button>
+        </form>
+      </div>
+
+      <div class="mem-card">
+        <div class="mem-card-title">O que o Jarvis lembra sobre você</div>
+        <div id="memFactsList" class="mem-facts-list"></div>
+      </div>
+
+      <div class="mem-card">
+        <div class="mem-card-title">Resumo Automático da Conversa Atual</div>
+        <p id="memSummaryText" class="mem-summary">Ainda não há resumo gerado para esta sessão.</p>
       </div>
     </div>
   </div>
