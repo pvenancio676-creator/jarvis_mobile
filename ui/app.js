@@ -897,6 +897,10 @@
             accumulated += payload.content;
             assistantBubble.innerHTML = renderMarkdown(accumulated);
             scrollToBottom();
+          } else if (payload.type === "replace_text") {
+            accumulated = payload.content || "";
+            assistantBubble.innerHTML = renderMarkdown(accumulated);
+            scrollToBottom();
           } else if (payload.type === "preview_ready") {
             addStep(`Preview pronto: ${payload.name || payload.slug}`);
             await loadProjects(payload.slug);

@@ -502,10 +502,18 @@ def detect_skills_from_text(prompt: str, explicit_skills: List[str] = None) -> D
             break
     niche_cfg = NICHE_SKILLS[chosen_niche]
 
-    # 2. Arquitetura
+    # 2. Arquitetura (não rebaixa nichos de delivery/catálogo/portfólio/convite só pela palavra genérica "site")
     chosen_arch = niche_cfg["arch"]
     for ak, adata in ARCHITECTURE_SKILLS.items():
-        if ak in explicit or any(_matches_kw(text, kw) for kw in adata["keywords"]):
+        if ak in explicit:
+            chosen_arch = ak
+            break
+        if ak == "institucional_servicos" and chosen_arch != "institucional_servicos":
+            if any(_matches_kw(text, kw) for kw in ("institucional", "empresa", "escritório", "escritorio")):
+                chosen_arch = ak
+                break
+            continue
+        if any(_matches_kw(text, kw) for kw in adata["keywords"]):
             chosen_arch = ak
             break
 
