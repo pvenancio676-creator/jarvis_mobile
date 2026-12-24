@@ -1,46 +1,32 @@
-# J.A.R.V.I.S. Mobile — Fase 3 (Super Studio)
+# J.A.R.V.I.S. Mobile — Fase 4 (Qwen3-8B + Super Studio v2 + CRM)
 
-Assistente local de IA otimizado para rodar no Android via **Termux** (Poco M6 Pro 12GB RAM / ARM64), combinando:
+Assistente local de IA e estúdio completo de sites rodando no Android via **Termux** (Poco M6 Pro 12GB RAM / ARM64):
 
-- **Orbe 3D Holográfico Neural:** esfera 3D em Canvas de alta resolução com anéis orbitais inclinados, conexões neurais e transições delicadas por estado (*espera, ouvindo, pensando, criando, falando*).
-- **Super Studio Multi-Skill (4 Camadas):**
-  - **7 Arquiteturas:** Cardápio/Delivery Pro, Landing de Vendas, Institucional/Serviços, Catálogo de Loja, Portfólio Criativo, Dashboard Analytics e BioLink Pro.
-  - **14 Nichos com Copy Real:** Hamburgueria, Pizzaria, Açaí/Sorveteria, Sushi, Cafeteria/Doceria, Barbearia/Salão, Clínica/Saúde, Academia/Personal, Advocacia/Consultoria, Imobiliária, Moda/Varejo, Tech/SaaS, Oficina/Auto e Negócios Gerais.
-  - **10 Direções de Arte + 10 Backgrounds Animados + Micro-Sons Web Audio API.**
-  - **35+ Blocos Responsivos (320px até PC 4K):** Cardápio Pro (categorias, submenus, 4 layouts, modal de variações/adicionais, carrinho WhatsApp completo), 9 Heroes, Bento Grid, Planos c/ toggle Mensal/Anual, Agendamento WhatsApp, Galeria c/ Lightbox, Gráficos SVG animados (estilo BorgUI / Evil Charts) e muito mais.
-- **Leitor de Prints de Cardápio (OCR Offline PT-BR):** envie 1 ou vários prints de cardápio/WhatsApp pelo botão de imagem e o Jarvis lê tudo offline com **Tesseract PT-BR** e monta o cardápio digital completo.
-- **Super Memória (SQLite):** Perfil permanente + Resumo automático + Memória longa pesquisável (`FTS5`).
-- **Link Personalizado + SEO WhatsApp + QR Code + Exportação ZIP + GitHub Pages.**
+- **Novo Cérebro Local:** `Qwen3-8B` (`Q3_K_M`, ~4,12 GB) rodando em modo resposta direta (sem monólogo `<think>`), mantendo consumo abaixo de 4,5 GB de RAM.
+- **Orbe 3D Holográfico + Modo Conversa Livre:** esfera neural 3D em Canvas com conversa mãos-livres contínua por voz.
+- **Fotos Reais & Logo + Desfazer Versão:** envie logo, foto de capa, fotos de cada prato e fotos Antes/Depois direto da galeria do celular (com compressão automática leve) + botão **↶ Desfazer** (histórico das últimas 10 versões).
+- **Super Studio v2 Multi-Skill (9 Arquiteturas × 21 Nichos × 36+ Blocos):**
+  - Cardápio Pro com **Pizza Meio-a-Meio** e **Cupons de Desconto** (`PRIMEIRA10`, `FRETEGRATIS`), categorias/submenus, 4 layouts e carrinho completo pro WhatsApp.
+  - **Slider Antes e Depois interativo**, **Convite Digital Interativo (RSVP + Contagem Regressiva)**, **Contador Regressivo de Promoção** e **Botão Compartilhar Nativo**.
+  - **21 Nichos com copy real:** Hamburgueria, Pizzaria, Açaí, Sushi, Cafeteria/Doceria, Barbearia, Clínica, Academia/Personal, Advocacia, Imobiliária, Moda/Varejo, Tech/SaaS, Oficina, Pet Shop, Assistência de Celular, Estética/Cílios/Unhas, Fotógrafo, Eventos/Convites, Reformas, Suplementos Fit e Negócios Gerais.
+- **Jarvis Sócio Comercial:** **Gerador de Proposta Comercial** (página + link do protótipo + mensagem pronta pro WhatsApp) + **Mini-CRM de Clientes** no SQLite (acessível no chat e na aba **Clientes** dentro do botão do Cérebro).
+- **Leitor de Prints (OCR Offline PT-BR)** + **Link Personalizado, QR Code, Exportação ZIP e GitHub Pages**.
 
 ---
 
-## Como Atualizar da Fase 2 para a Fase 3 (sem baixar o Qwen de novo)
+## Como Atualizar para a Fase 4 (1 comando no Termux)
 
-No Termux, rode apenas:
+Aperte **`Ctrl + C`** se o Jarvis estiver rodando e digite:
 
 ```bash
 jarvis-update
 ```
 
-Ele atualiza o código, instala o **Tesseract OCR** e baixa o pacote **Português (`por`)** automaticamente (~4 MB). Depois é só digitar `jarvis`!
+Ele vai:
+1. Baixar o código novo da Fase 4.
+2. Baixar o novo cérebro **`Qwen3-8B-Q3_K_M.gguf`** (~4,12 GB, com retomada automática se a internet cair).
+3. Validar que o download está 100% íntegro e **apagar automaticamente o antigo Qwen 2.5 3B** (~2 GB liberados).
 
----
+*(Nota: se você veio da Fase 3, rode `jarvis-update` mais uma vez logo após a primeira se ele mostrar a mensagem antiga, para disparar o script novo do `Qwen3-8B`!)*
 
-## Instalação Nova (1 comando no Termux do F-Droid)
-
-```bash
-pkg update -y && DEBIAN_FRONTEND=noninteractive pkg upgrade -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" && pkg install -y git && git clone https://github.com/pvenancio676-creator/jarvis_mobile.git ~/jarvis_mobile && bash ~/jarvis_mobile/install.sh
-```
-
-Para conectar ao GitHub (1 única vez):
-```bash
-jarvis-github
-```
-
----
-
-## Comandos Principais
-
-- `jarvis` — Liga o motor Qwen 2.5 3B + Interface PWA em **http://localhost:8000** (`Ctrl + C` para desligar e poupar bateria).
-- `jarvis-update` — Atualiza o Jarvis para novas versões.
-- `jarvis-github` — Conecta/reconecta sua conta do GitHub para publicar no GitHub Pages.
+Depois é só rodar **`jarvis`** e abrir **http://localhost:8000**!

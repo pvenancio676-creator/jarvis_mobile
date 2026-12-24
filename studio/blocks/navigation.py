@@ -46,6 +46,8 @@ def render_navigation(
 
     brand = html.escape(str(blueprint.get("name") or "Marca"))
     letter = html.escape((brand[:1] or "J").upper())
+    logo_src = html.escape(str(blueprint.get("logo") or ""))
+    logo_inner = f'<img src="{logo_src}" alt="{brand}" style="width:100%;height:100%;object-fit:cover;border-radius:10px;" />' if logo_src else letter
     whatsapp = blueprint.get("whatsapp") or ""
     cta_label = html.escape(str(nav_cfg.get("cta_label") or ("Pedir Agora" if blueprint.get("type") == "cardapio" else "Falar no WhatsApp")))
     cta_href = str(nav_cfg.get("cta_href") or ("#cardapio" if blueprint.get("type") == "cardapio" else (f"https://wa.me/{whatsapp}" if whatsapp else "#contato")))
@@ -86,7 +88,7 @@ def render_navigation(
 <header class="studio-nav {style}" id="studioNav">
   <div class="container nav-inner">
     <a href="#" class="nav-brand">
-      <span class="nav-logo-mark">{letter}</span>
+      <span class="nav-logo-mark">{logo_inner}</span>
       <span class="nav-brand-name">{brand}</span>
     </a>
 

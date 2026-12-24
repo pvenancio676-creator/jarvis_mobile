@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-J.A.R.V.I.S. Super Studio - Rodapés Responsivos & Botão Flutuante WhatsApp
+J.A.R.V.I.S. Super Studio - Rodapés Responsivos, Botão Compartilhar Nativo & WhatsApp Flutuante
 Estilos: footer_multi, footer_minimal, footer_store
 """
 
@@ -22,12 +22,18 @@ def render_footer(
     year = datetime.now().year
     pad_extra = " has-cart-pad" if has_menu_cart else ""
 
+    share_btn = (
+        '<button type="button" class="btn btn-outline btn-sm studio-share-btn" id="studioNativeShareBtn">'
+        '📤 Compartilhar esta página</button>'
+    )
+
     if style in ("footer_minimal", "footer_store"):
         f_html = f"""
 <footer class="studio-footer minimal{pad_extra}">
   <div class="container foot-min-inner">
     <strong>{brand}</strong>
     <span>{desc}</span>
+    {share_btn}
     <small>© {year} {brand} • Todos os direitos reservados</small>
   </div>
 </footer>"""
@@ -38,6 +44,7 @@ def render_footer(
     <div>
       <strong class="foot-brand">{brand}</strong>
       <p class="foot-desc">{desc}</p>
+      <div style="margin-top:12px;">{share_btn}</div>
     </div>
     <div>
       <h4>Navegação</h4>
@@ -60,7 +67,7 @@ def render_footer(
 </footer>"""
 
     f_css = """
-/* === Footer & Floating WhatsApp === */
+/* === Footer, Native Share & Floating WhatsApp === */
 .studio-footer {
   border-top: 1px solid var(--border);
   background: var(--surface);
@@ -76,10 +83,29 @@ def render_footer(
 .foot-links { display: flex; flex-direction: column; gap: 7px; font-size: 13.5px; color: var(--muted); }
 .foot-links a:hover { color: var(--primary); }
 .foot-bottom { border-top: 1px solid var(--border); padding-top: 16px; text-align: center; color: var(--muted); font-size: 12px; }
-.foot-min-inner { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.foot-min-inner { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; color: var(--muted); font-size: 13px; }
 .foot-min-inner strong { color: var(--text); font-size: 16px; }
 """
-    return f_html, f_css, ""
+
+    f_js = """
+(function initNativeShare() {
+  const btn = document.getElementById("studioNativeShareBtn");
+  if (!btn) return;
+  btn.addEventListener("click", async () => {
+    const shareData = { title: document.title, text: document.title, url: window.location.href };
+    if (navigator.share) {
+      try { await navigator.share(shareData); return; } catch (e) {}
+    }
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      if (window.studioToast) window.studioToast("🔗 Link copiado! Agora é só colar e compartilhar.");
+    } catch (e) {
+      if (window.studioToast) window.studioToast("Copie o endereço na barra do navegador.");
+    }
+  });
+})();
+"""
+    return f_html, f_css, f_js
 
 
 def render_floating_whatsapp(blueprint: Dict[str, Any], theme: Dict[str, Any]) -> Tuple[str, str]:

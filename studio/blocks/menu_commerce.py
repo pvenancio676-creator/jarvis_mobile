@@ -110,6 +110,7 @@ def render_menu_pro(
                 if isinstance(a, dict) and a.get("name"):
                     addons.append({"name": str(a["name"]), "price": _parse_brl(a.get("price"))})
 
+        is_pizza_cat = "pizza" in cat.lower() or "pizza" in str(it.get("name", "")).lower()
         normalized_items.append({
             "id": f"item_{idx}",
             "index": idx + 1,
@@ -123,9 +124,16 @@ def render_menu_pro(
             "image": str(it.get("image") or ""),
             "tags": [str(t) for t in tags],
             "featured": bool(it.get("featured") or any("mais" in str(t).lower() or "promo" in str(t).lower() or "combo" in str(t).lower() for t in tags)),
+            "allow_half": bool(it.get("allow_half", is_pizza_cat)),
             "variants": variants,
             "addons": addons,
         })
+
+    default_coupons = [
+        {"code": "PRIMEIRA10", "type": "percent", "value": 10, "label": "10% OFF na primeira compra"},
+        {"code": "FRETEGRATIS", "type": "free_shipping", "value": 0, "label": "Entrega Grátis"},
+    ]
+    coupons = data.get("coupons") if isinstance(data.get("coupons"), list) and data.get("coupons") else default_coupons
 
     # Config JSON seguro para o motor JS client-side
     config_json = json.dumps({
@@ -135,6 +143,8 @@ def render_menu_pro(
         "layout": layout,
         "deliveryFee": delivery_fee,
         "minOrder": min_order,
+        "halfRule": str(data.get("half_rule") or "max"),
+        "coupons": coupons,
         "categories": categories_order,
         "subcatsByCat": subcats_by_cat,
         "items": normalized_items,
@@ -216,6 +226,18 @@ def render_menu_pro(
         </div>
         <p class="modal-desc" id="modalItemDesc"></p>
 
+        <div id="modalHalfBox" class="modal-opt-group" hidden>
+          <div class="opt-group-head">
+            <strong>🍕 Meio-a-Meio (2 sabores)</strong>
+            <span class="tag-pill">Opcional</span>
+          </div>
+          <label class="opt-row">
+            <span><input type="checkbox" id="modalHalfToggle" />Quero metade outro sabor</span>
+            <small class="muted-hint">Cobra maior valor</small>
+          </label>
+          <select id="modalHalfSelect" class="modal-select" hidden></select>
+        </div>
+
         <div id="modalVariantsBox" class="modal-opt-group" hidden>
           <div class="opt-group-head">
             <strong>Escolha uma opção</strong>
@@ -251,7 +273,7 @@ def render_menu_pro(
     </div>
   </div>
 
-  <!-- Drawer do Carrinho Pro + Checkout WhatsApp -->
+  <!-- Drawer do Carrinho Pro + Cupom + Checkout WhatsApp -->
   <div class="studio-modal-backdrop" id="cartDrawerBackdrop" aria-hidden="true">
     <div class="studio-modal cart-drawer-sheet" role="dialog" aria-modal="true" aria-label="Carrinho">
       <div class="cart-sheet-head">
@@ -268,6 +290,12 @@ def render_menu_pro(
             <button type="button" class="seg-btn" data-delivery="pickup">🏪 Retirada</button>
           </div>
 
+          <div class="coupon-bar">
+            <input type="text" id="chkCouponInput" placeholder="Cupom de desconto (ex: PRIMEIRA10)" />
+            <button type="button" id="btnApplyCoupon" class="btn-coupon">Aplicar</button>
+          </div>
+          <div id="chkCouponFeedback" class="coupon-fb" hidden></div>
+
           <div class="checkout-fields">
             <input type="text" id="chkName" placeholder="Seu nome" />
             <div id="chkAddressWrap">
@@ -283,6 +311,7 @@ def render_menu_pro(
 
           <div class="cart-summary-lines">
             <div class="sum-row"><span>Subtotal</span><strong id="chkSubtotal">R$ 0,00</strong></div>
+            <div class="sum-row discount-row" id="chkDiscountRow" hidden><span>Desconto cupom</span><strong id="chkDiscount">- R$ 0,00</strong></div>
             <div class="sum-row" id="chkFeeRow"><span>Taxa de entrega</span><strong id="chkFee">R$ 0,00</strong></div>
             <div class="sum-row total"><span>Total</span><strong id="chkTotal">R$ 0,00</strong></div>
           </div>
@@ -777,9 +806,25 @@ def render_menu_pro(
 .checkout-fields { display: flex; flex-direction: column; gap: 8px; }
 .cart-summary-lines { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--border); padding-top: 10px; }
 .sum-row { display: flex; justify-content: space-between; font-size: 13.5px; color: var(--muted); }
+.sum-row.discount-row strong { color: #34d399; }
 .sum-row.total { font-size: 16.5px; color: var(--text); padding-top: 4px; }
 .sum-row.total strong { color: var(--primary); }
 .empty-menu-msg { text-align: center; padding: 36px 16px; color: var(--muted); }
+.modal-select {
+  width: 100%; background: var(--surface); border: 1px solid var(--border-strong);
+  border-radius: 12px; padding: 10px 12px; color: var(--text); font-size: 14px; outline: none;
+}
+.coupon-bar { display: flex; gap: 8px; }
+.coupon-bar input {
+  flex: 1; background: var(--bg); border: 1px solid var(--border-strong);
+  border-radius: 11px; padding: 9px 11px; color: var(--text); font-size: 13px; text-transform: uppercase; outline: none;
+}
+.btn-coupon {
+  padding: 9px 14px; border-radius: 11px; border: 1px solid var(--primary);
+  background: rgba(var(--primary-rgb), 0.14); color: var(--primary); font-weight: 700; font-size: 12.5px; cursor: pointer;
+}
+.coupon-fb { font-size: 12px; color: #34d399; margin-top: -4px; }
+.coupon-fb.err { color: #f87171; }
 """
 
     menu_js = """
@@ -796,6 +841,7 @@ def render_menu_pro(
   let deliveryMode = "delivery";
   let currentItem = null;
   let modalQty = 1;
+  let appliedCoupon = null;
 
   const fmt = (v) => "R$ " + Number(v || 0).toFixed(2).replace(".", ",");
   const esc = (s) => String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -814,6 +860,9 @@ def render_menu_pro(
   const modalName = document.getElementById("modalItemName");
   const modalPrice = document.getElementById("modalItemPrice");
   const modalDesc = document.getElementById("modalItemDesc");
+  const modalHalfBox = document.getElementById("modalHalfBox");
+  const modalHalfToggle = document.getElementById("modalHalfToggle");
+  const modalHalfSelect = document.getElementById("modalHalfSelect");
   const modalVarBox = document.getElementById("modalVariantsBox");
   const modalVarList = document.getElementById("modalVariantsList");
   const modalAddBox = document.getElementById("modalAddonsBox");
@@ -828,6 +877,11 @@ def render_menu_pro(
   const chkPayment = document.getElementById("chkPayment");
   const chkChange = document.getElementById("chkChange");
   const chkAddressWrap = document.getElementById("chkAddressWrap");
+  const chkCouponInput = document.getElementById("chkCouponInput");
+  const btnApplyCoupon = document.getElementById("btnApplyCoupon");
+  const chkCouponFb = document.getElementById("chkCouponFeedback");
+  const chkDiscountRow = document.getElementById("chkDiscountRow");
+  const chkDiscount = document.getElementById("chkDiscount");
 
   function renderFeatured() {
     const featured = items.filter((i) => i.featured).slice(0, 8);
@@ -919,7 +973,6 @@ def render_menu_pro(
           </div>
         </article>`;
     }
-    // Default: lista_ifood
     return `
       <article class="m-card-ifood" data-open-id="${i.id}">
         <div class="m-card-info">
@@ -977,6 +1030,15 @@ def render_menu_pro(
     let base = currentItem.price;
     const varChecked = modalVarList.querySelector("input:checked");
     if (varChecked) base = parseFloat(varChecked.dataset.price || base);
+
+    if (modalHalfToggle && modalHalfToggle.checked && modalHalfSelect.value) {
+      const other = items.find((x) => x.id === modalHalfSelect.value);
+      if (other) {
+        const p2 = other.price;
+        base = CFG.halfRule === "avg" ? (base + p2) / 2 : Math.max(base, p2);
+      }
+    }
+
     let extras = 0;
     modalAddList.querySelectorAll("input:checked").forEach((cb) => {
       extras += parseFloat(cb.dataset.price || "0");
@@ -1000,6 +1062,22 @@ def render_menu_pro(
     modalName.textContent = currentItem.name;
     modalPrice.textContent = fmt(currentItem.price);
     modalDesc.textContent = currentItem.desc;
+
+    // Pizza Meio-a-Meio
+    const peers = currentItem.allow_half
+      ? items.filter((x) => x.id !== currentItem.id && x.category === currentItem.category && x.allow_half)
+      : [];
+    if (peers.length > 0 && modalHalfBox) {
+      modalHalfBox.hidden = false;
+      modalHalfToggle.checked = false;
+      modalHalfSelect.hidden = true;
+      modalHalfSelect.innerHTML = peers
+        .map((p) => `<option value="${p.id}">½ ${esc(p.name)} (${fmt(p.price)})</option>`)
+        .join("");
+    } else if (modalHalfBox) {
+      modalHalfBox.hidden = true;
+      modalHalfToggle.checked = false;
+    }
 
     if (currentItem.variants && currentItem.variants.length) {
       modalVarBox.hidden = false;
@@ -1037,17 +1115,38 @@ def render_menu_pro(
     modalBg.setAttribute("aria-hidden", "true");
   }
 
+  function calcTotals() {
+    const subtotal = cart.reduce((acc, c) => acc + c.unitPrice * c.qty, 0);
+    let fee = deliveryMode === "delivery" ? Number(CFG.deliveryFee || 0) : 0;
+    let discount = 0;
+    if (appliedCoupon && subtotal > 0) {
+      if (appliedCoupon.type === "percent") {
+        discount = subtotal * (Number(appliedCoupon.value || 0) / 100);
+      } else if (appliedCoupon.type === "fixed") {
+        discount = Math.min(subtotal, Number(appliedCoupon.value || 0));
+      } else if (appliedCoupon.type === "free_shipping") {
+        fee = 0;
+      }
+    }
+    const total = Math.max(0, subtotal - discount) + (cart.length > 0 ? fee : 0);
+    return { subtotal, discount, fee, total };
+  }
+
   function updateCartUI() {
     const count = cart.reduce((acc, c) => acc + c.qty, 0);
-    const subtotal = cart.reduce((acc, c) => acc + c.unitPrice * c.qty, 0);
-    const fee = deliveryMode === "delivery" ? Number(CFG.deliveryFee || 0) : 0;
-    const total = subtotal + (count > 0 ? fee : 0);
+    const { subtotal, discount, fee, total } = calcTotals();
 
     floatBtn.hidden = count === 0;
     document.getElementById("fcbCount").textContent = String(count);
     document.getElementById("fcbTotal").textContent = fmt(total);
 
     document.getElementById("chkSubtotal").textContent = fmt(subtotal);
+    if (discount > 0) {
+      chkDiscountRow.hidden = false;
+      chkDiscount.textContent = "- " + fmt(discount);
+    } else {
+      chkDiscountRow.hidden = true;
+    }
     document.getElementById("chkFee").textContent = fee > 0 ? fmt(fee) : "Grátis";
     document.getElementById("chkFeeRow").style.display = deliveryMode === "delivery" ? "flex" : "none";
     document.getElementById("chkTotal").textContent = fmt(total);
@@ -1081,21 +1180,10 @@ def render_menu_pro(
     if (openEl) { openItemModal(openEl.dataset.openId); return; }
 
     const catEl = e.target.closest("[data-cat]");
-    if (catEl) {
-      activeCat = catEl.dataset.cat;
-      activeSubcat = "ALL";
-      renderCategories();
-      renderItems();
-      return;
-    }
+    if (catEl) { activeCat = catEl.dataset.cat; activeSubcat = "ALL"; renderCategories(); renderItems(); return; }
 
     const subEl = e.target.closest("[data-subcat]");
-    if (subEl) {
-      activeSubcat = subEl.dataset.subcat;
-      renderCategories();
-      renderItems();
-      return;
-    }
+    if (subEl) { activeSubcat = subEl.dataset.subcat; renderCategories(); renderItems(); return; }
 
     const qf = e.target.closest("[data-filter]");
     if (qf) {
@@ -1106,21 +1194,10 @@ def render_menu_pro(
     }
 
     const dec = e.target.closest("[data-cart-dec]");
-    if (dec) {
-      const i = Number(dec.dataset.cartDec);
-      cart[i].qty -= 1;
-      if (cart[i].qty <= 0) cart.splice(i, 1);
-      updateCartUI();
-      return;
-    }
+    if (dec) { const i = Number(dec.dataset.cartDec); cart[i].qty -= 1; if (cart[i].qty <= 0) cart.splice(i, 1); updateCartUI(); return; }
 
     const inc = e.target.closest("[data-cart-inc]");
-    if (inc) {
-      const i = Number(inc.dataset.cartInc);
-      cart[i].qty += 1;
-      updateCartUI();
-      return;
-    }
+    if (inc) { const i = Number(inc.dataset.cartInc); cart[i].qty += 1; updateCartUI(); return; }
 
     const seg = e.target.closest("[data-delivery]");
     if (seg) {
@@ -1131,11 +1208,33 @@ def render_menu_pro(
     }
   });
 
-  searchInput.addEventListener("input", () => {
-    searchQuery = searchInput.value.trim().toLowerCase();
-    renderItems();
-  });
+  if (modalHalfToggle) {
+    modalHalfToggle.addEventListener("change", () => {
+      modalHalfSelect.hidden = !modalHalfToggle.checked;
+      updateModalTotal();
+    });
+  }
 
+  if (btnApplyCoupon) {
+    btnApplyCoupon.addEventListener("click", () => {
+      const code = (chkCouponInput.value || "").trim().toUpperCase();
+      const found = (CFG.coupons || []).find((c) => String(c.code || "").toUpperCase() === code);
+      chkCouponFb.hidden = false;
+      if (found) {
+        appliedCoupon = found;
+        chkCouponFb.className = "coupon-fb";
+        chkCouponFb.textContent = `✓ Cupom ${found.code} aplicado (${found.label || "desconto ativo"})!`;
+        if (window.studioSound) window.studioSound("add");
+      } else {
+        appliedCoupon = null;
+        chkCouponFb.className = "coupon-fb err";
+        chkCouponFb.textContent = "Cupom inválido ou expirado.";
+      }
+      updateCartUI();
+    });
+  }
+
+  searchInput.addEventListener("input", () => { searchQuery = searchInput.value.trim().toLowerCase(); renderItems(); });
   modalBg.addEventListener("change", updateModalTotal);
   modalBg.addEventListener("click", (e) => { if (e.target === modalBg) closeItemModal(); });
   document.getElementById("modalCloseBtn").addEventListener("click", closeItemModal);
@@ -1150,11 +1249,17 @@ def render_menu_pro(
     const note = modalNote.value.trim();
     const unitPrice = calcModalUnitPrice();
 
-    cart.push({ id: currentItem.id, name: currentItem.name, variant, addons, note, qty: modalQty, unitPrice });
+    let itemTitle = currentItem.name;
+    if (modalHalfToggle && modalHalfToggle.checked && modalHalfSelect.value) {
+      const other = items.find((x) => x.id === modalHalfSelect.value);
+      if (other) itemTitle = `½ ${currentItem.name} + ½ ${other.name}`;
+    }
+
+    cart.push({ id: currentItem.id, name: itemTitle, variant, addons, note, qty: modalQty, unitPrice });
     updateCartUI();
     closeItemModal();
     if (window.studioSound) window.studioSound("add");
-    if (window.studioToast) window.studioToast(`✓ ${currentItem.name} adicionado!`);
+    if (window.studioToast) window.studioToast(`✓ ${itemTitle} adicionado!`);
   });
 
   floatBtn.addEventListener("click", () => {
@@ -1166,20 +1271,15 @@ def render_menu_pro(
   const closeCart = () => { cartBg.classList.remove("open"); cartBg.setAttribute("aria-hidden", "true"); };
   document.getElementById("cartCloseBtn").addEventListener("click", closeCart);
   cartBg.addEventListener("click", (e) => { if (e.target === cartBg) closeCart(); });
-
-  chkPayment.addEventListener("change", () => {
-    chkChange.hidden = chkPayment.value !== "Dinheiro";
-  });
+  chkPayment.addEventListener("change", () => { chkChange.hidden = chkPayment.value !== "Dinheiro"; });
 
   document.getElementById("btnFinishWhatsapp").addEventListener("click", () => {
     if (!cart.length) return;
-    const subtotal = cart.reduce((acc, c) => acc + c.unitPrice * c.qty, 0);
+    const { subtotal, discount, fee, total } = calcTotals();
     if (CFG.minOrder > 0 && subtotal < CFG.minOrder) {
       if (window.studioToast) window.studioToast(`Pedido mínimo: ${fmt(CFG.minOrder)}`);
       return;
     }
-    const fee = deliveryMode === "delivery" ? Number(CFG.deliveryFee || 0) : 0;
-    const total = subtotal + fee;
     const customer = document.getElementById("chkName").value.trim();
     const address = document.getElementById("chkAddress").value.trim();
     const payment = chkPayment.value;
@@ -1194,6 +1294,7 @@ def render_menu_pro(
       }),
       "",
       `Subtotal: ${fmt(subtotal)}`,
+      appliedCoupon ? `Cupom (${appliedCoupon.code}): ${discount > 0 ? "- " + fmt(discount) : "Entrega Grátis"}` : "",
       deliveryMode === "delivery" ? `Entrega: ${fee > 0 ? fmt(fee) : "Grátis"}` : "Retirada no local",
       `*Total: ${fmt(total)}*`,
       `Pagamento: ${payment}${payment === "Dinheiro" && change ? " (Troco p/ " + change + ")" : ""}`,

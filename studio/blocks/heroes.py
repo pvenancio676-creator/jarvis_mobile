@@ -51,18 +51,29 @@ def render_hero(
 
     hero_js = ""
 
+    logo_src = html.escape(str(blueprint.get("logo") or data.get("logo") or ""))
+    cover_src = html.escape(str(blueprint.get("cover_image") or data.get("cover_image") or ""))
+
     if block_id == "hero_store_cover":
         rating = html.escape(str(data.get("rating") or "4.9"))
         reviews_count = html.escape(str(data.get("reviews_count") or "320+ avaliações"))
         address = html.escape(str(data.get("address") or "Entrega rápida na sua região"))
         hours = html.escape(str(data.get("hours") or "Seg a Dom • 18h às 23h30"))
         letter = html.escape((brand[:1] or "J").upper())
+        avatar_inner = (
+            f'<img src="{logo_src}" alt="{brand}" style="width:100%;height:100%;object-fit:cover;border-radius:20px;" />'
+            if logo_src else (emoji if emoji != "✨" else letter)
+        )
+        banner_style = (
+            f' style="background-image:linear-gradient(180deg, rgba(0,0,0,0.18), var(--bg)), url(\'{cover_src}\');background-size:cover;background-position:center;"'
+            if cover_src else ""
+        )
         h_html = f"""
 <section class="hero-store-cover">
-  <div class="store-banner-art"></div>
+  <div class="store-banner-art"{banner_style}></div>
   <div class="container">
     <div class="store-profile-card s-card" data-reveal="zoom">
-      <div class="store-avatar">{emoji if emoji != "✨" else letter}</div>
+      <div class="store-avatar">{avatar_inner}</div>
       <div class="store-profile-info">
         <div class="store-badges-row">
           <span class="tag-pill green">● Aberto agora</span>
@@ -90,6 +101,10 @@ def render_hero(
             "Agendamento ou pedido direto no WhatsApp",
         ]
         pts_html = "".join(f'<li><span class="chk-dot">✓</span>{html.escape(str(p))}</li>' for p in card_points[:4])
+        cover_tag = (
+            f'<img src="{cover_src}" alt="{brand}" style="width:100%;height:190px;object-fit:cover;border-radius:14px;margin-bottom:14px;" />'
+            if cover_src else ""
+        )
         h_html = f"""
 <section class="section hero-section hero-split">
   <div class="container hero-split-grid">
@@ -103,8 +118,9 @@ def render_hero(
       </div>
     </div>
     <div class="hero-visual-card s-card" data-tilt data-reveal="right">
+      {cover_tag}
       <div class="hv-top">
-        <span class="hv-emoji">{emoji}</span>
+        <span class="hv-emoji">{f'<img src="{logo_src}" style="width:42px;height:42px;border-radius:12px;object-fit:cover;" />' if logo_src else emoji}</span>
         <span class="tag-pill green">Online agora</span>
       </div>
       <h3>{card_title}</h3>
@@ -240,10 +256,14 @@ def render_hero(
 
     elif block_id == "hero_biolink":
         handle = html.escape(str(data.get("handle") or f"@{blueprint.get('slug', 'oficial')}"))
+        bio_av = (
+            f'<img src="{logo_src}" alt="{brand}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />'
+            if logo_src else emoji
+        )
         h_html = f"""
 <section class="hero-biolink">
   <div class="container biolink-head" data-reveal="zoom">
-    <div class="biolink-avatar">{emoji}</div>
+    <div class="biolink-avatar">{bio_av}</div>
     <h1>{headline}</h1>
     <span class="biolink-handle">{handle}</span>
     <p class="hero-sub">{subheadline}</p>

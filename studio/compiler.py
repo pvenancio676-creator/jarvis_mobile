@@ -212,11 +212,16 @@ def compile_blueprint_to_html(spec: Dict[str, Any]) -> Tuple[str, Dict[str, Any]
 
 
 def build_project_zip_bytes(project_dir: Path) -> bytes:
-    """Empacota a pasta do projeto em .zip na memória para download/envio rápido ao cliente."""
+    """Empacota a pasta do projeto (incluindo assets/) em .zip na memória para envio rápido ao cliente."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for file_path in sorted(project_dir.rglob("*")):
-            if file_path.is_file() and ".git" not in file_path.parts and file_path.name != ".jarvis_write_test":
+            if (
+                file_path.is_file()
+                and ".git" not in file_path.parts
+                and ".history" not in file_path.parts
+                and file_path.name != ".jarvis_write_test"
+            ):
                 arcname = f"{project_dir.name}/{file_path.relative_to(project_dir)}"
                 zf.write(file_path, arcname)
     return buf.getvalue()

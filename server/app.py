@@ -37,7 +37,7 @@ UI_DIR = BASE_DIR / "ui"
 HOST = os.environ.get("JARVIS_HOST", "127.0.0.1")
 PORT = int(os.environ.get("JARVIS_PORT", "8000"))
 LLM_URL = os.environ.get("JARVIS_LLM_URL", "http://127.0.0.1:8081").rstrip("/")
-MODEL_NAME = os.environ.get("JARVIS_MODEL_NAME", "Qwen 2.5 3B")
+MODEL_NAME = os.environ.get("JARVIS_MODEL_NAME", "Qwen 3 8B")
 
 MEMORY = MemoryStore()
 PROJECTS = ProjectManager()
@@ -112,14 +112,23 @@ class JarvisHandler(BaseHTTPRequestHandler):
         if path == "/api/status":
             self.send_json({
                 "ok": True,
-                "phase": 3,
+                "phase": 4,
                 "llm_online": check_llm_online(),
                 "model_name": MODEL_NAME,
                 "projects_dir": str(PROJECTS.projects_dir),
                 "github": get_github_status(),
                 "ocr": get_ocr_status(),
                 "memory": MEMORY.get_stats(),
+                "crm": MEMORY.get_crm_summary(),
                 "ocr_buffer_count": len(AGENT._ocr_buffer),
+            })
+            return
+
+        if path == "/api/crm":
+            self.send_json({
+                "ok": True,
+                "clients": MEMORY.list_clients(),
+                "summary": MEMORY.get_crm_summary(),
             })
             return
 
@@ -169,7 +178,7 @@ class JarvisHandler(BaseHTTPRequestHandler):
             if not meta:
                 self.send_json({"ok": False, "error": "Projeto não encontrado"}, status=404)
                 return
-            self.send_json({"ok": True, "meta": meta})
+            self.send_json({"ok": True, "meta": meta, "history_count": PROJECTS.history_count(slug)})
             return
 
         if path.startswith("/preview/"):
@@ -209,6 +218,28 @@ class JarvisHandler(BaseHTTPRequestHandler):
             self.send_json({"ok": True, "session_id": new_sid})
             return
 
+        if path == "/api/crm":
+            body = self.read_json_body()
+            name = str(body.get("name") or "").strip()
+            if not name:
+                self.send_json({"ok": False, "error": "Informe o nome do cliente"}, status=400)
+                return
+            saved = MEMORY.upsert_client(
+                name=name,
+                business=str(body.get("business") or ""),
+                whatsapp=str(body.get("whatsapp") or ""),
+                project_slug=str(body.get("project_slug") or ""),
+                site_url=str(body.get("site_url") or ""),
+                price=body.get("price", 0),
+                recurring=body.get("recurring", 0),
+                status=str(body.get("status") or "negotiating"),
+                renewal_date=str(body.get("renewal_date") or ""),
+                notes=str(body.get("notes") or ""),
+                client_id=body.get("id"),
+            )
+            self.send_json({"ok": True, "client": saved, "clients": MEMORY.list_clients(), "summary": MEMORY.get_crm_summary()})
+            return
+
         if path == "/api/ocr":
             body = self.read_json_body()
             image_b64 = str(body.get("image") or "")
@@ -241,6 +272,31 @@ class JarvisHandler(BaseHTTPRequestHandler):
                 return
             MEMORY.set_profile_fact(key, value)
             self.send_json({"ok": True, "profile": MEMORY.get_profile()})
+            return
+
+        if path.startswith("/api/projects/") and path.endswith("/undo"):
+            slug = urllib.parse.unquote(path[len("/api/projects/"):-len("/undo")]).strip("/")
+            try:
+                updated = PROJECTS.undo_project(slug)
+                self.send_json({"ok": True, "meta": updated, "history_count": PROJECTS.history_count(slug)})
+            except Exception as exc:
+                self.send_json({"ok": False, "error": str(exc)}, status=400)
+            return
+
+        if path.startswith("/api/projects/") and path.endswith("/upload"):
+            slug = urllib.parse.unquote(path[len("/api/projects/"):-len("/upload")]).strip("/")
+            body = self.read_json_body()
+            try:
+                updated = PROJECTS.save_project_image(
+                    slug=slug,
+                    image_b64=str(body.get("image") or ""),
+                    role=str(body.get("role") or "logo"),
+                    item_index=body.get("item_index"),
+                    filename=str(body.get("filename") or "photo.jpg"),
+                )
+                self.send_json({"ok": True, "meta": updated, "history_count": PROJECTS.history_count(slug)})
+            except Exception as exc:
+                self.send_json({"ok": False, "error": str(exc)}, status=400)
             return
 
         if path.startswith("/api/projects/") and path.endswith("/link"):
@@ -288,6 +344,15 @@ class JarvisHandler(BaseHTTPRequestHandler):
             self.send_json({"ok": deleted, "profile": MEMORY.get_profile()})
             return
 
+        if path.startswith("/api/crm/"):
+            cid_str = urllib.parse.unquote(path[len("/api/crm/"):]).strip()
+            try:
+                deleted = MEMORY.delete_client(int(cid_str))
+            except ValueError:
+                deleted = False
+            self.send_json({"ok": deleted, "clients": MEMORY.list_clients(), "summary": MEMORY.get_crm_summary()})
+            return
+
         self.send_error(HTTPStatus.NOT_FOUND, "Rota não encontrada")
 
     def handle_chat(self):
@@ -324,15 +389,16 @@ def main():
     server = ThreadingHTTPServer((HOST, PORT), JarvisHandler)
     gh = get_github_status()
     ocr = get_ocr_status()
-    print("=" * 54, flush=True)
-    print("  J.A.R.V.I.S. MOBILE - FASE 3 (SUPER STUDIO) ONLINE", flush=True)
+    crm = MEMORY.get_crm_summary()
+    print("=" * 56, flush=True)
+    print("  J.A.R.V.I.S. MOBILE - FASE 4 (SUPER STUDIO v2) ONLINE", flush=True)
     print(f"  Interface : http://{HOST}:{PORT}", flush=True)
     print(f"  Motor IA  : {LLM_URL} ({MODEL_NAME})", flush=True)
     print(f"  Projetos  : {PROJECTS.projects_dir}", flush=True)
-    print(f"  Memória   : {MEMORY.db_path}", flush=True)
+    print(f"  Memória   : {MEMORY.db_path} ({crm['total_clients']} clientes CRM)", flush=True)
     print(f"  GitHub    : {gh['message']}", flush=True)
     print(f"  OCR Print : {ocr['message']}", flush=True)
-    print("=" * 54, flush=True)
+    print("=" * 56, flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

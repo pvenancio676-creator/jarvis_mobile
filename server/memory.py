@@ -86,6 +86,23 @@ class MemoryStore:
                     value TEXT NOT NULL
                 )
             """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS clients (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    business TEXT NOT NULL DEFAULT '',
+                    whatsapp TEXT NOT NULL DEFAULT '',
+                    project_slug TEXT NOT NULL DEFAULT '',
+                    site_url TEXT NOT NULL DEFAULT '',
+                    price REAL NOT NULL DEFAULT 0,
+                    recurring REAL NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'negotiating',
+                    renewal_date TEXT NOT NULL DEFAULT '',
+                    notes TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
 
             # Tenta habilitar FTS5 (busca textual super rápida). Se não houver suporte na build, usa fallback LIKE.
             try:
@@ -310,15 +327,136 @@ class MemoryStore:
                         break
         return results
 
+    # ---- Camada 4: Mini-CRM de Clientes ----
+
+    def _parse_money(self, val) -> float:
+        if isinstance(val, (int, float)):
+            return float(val)
+        s = str(val or "0")
+        m = re.search(r"(\d+[.,]?\d*)", s.replace(".", "").replace(",", ".") if "," in s else s)
+        return float(m.group(1)) if m else 0.0
+
+    def upsert_client(
+        self,
+        name: str,
+        business: str = "",
+        whatsapp: str = "",
+        project_slug: str = "",
+        site_url: str = "",
+        price=0,
+        recurring=0,
+        status: str = "negotiating",
+        renewal_date: str = "",
+        notes: str = "",
+        client_id: Optional[int] = None,
+    ) -> Dict:
+        now = utc_now()
+        clean_name = name.strip()[:120]
+        clean_bus = business.strip()[:120]
+        clean_wa = re.sub(r"\D+", "", str(whatsapp or ""))[:20]
+        clean_status = str(status or "negotiating").strip().lower()
+        if clean_status not in ("lead", "negotiating", "closed", "delivered"):
+            clean_status = "negotiating"
+        price_f = self._parse_money(price)
+        rec_f = self._parse_money(recurring)
+
+        with self._lock, self._connect() as conn:
+            existing = None
+            if client_id:
+                existing = conn.execute("SELECT * FROM clients WHERE id = ?", (int(client_id),)).fetchone()
+            elif clean_bus:
+                existing = conn.execute(
+                    "SELECT * FROM clients WHERE LOWER(business) = LOWER(?) OR LOWER(name) = LOWER(?) LIMIT 1",
+                    (clean_bus, clean_name),
+                ).fetchone()
+            else:
+                existing = conn.execute(
+                    "SELECT * FROM clients WHERE LOWER(name) = LOWER(?) LIMIT 1",
+                    (clean_name,),
+                ).fetchone()
+
+            if existing:
+                cid = existing["id"]
+                conn.execute(
+                    """
+                    UPDATE clients SET
+                      name=?, business=?, whatsapp=?, project_slug=?, site_url=?,
+                      price=?, recurring=?, status=?, renewal_date=?, notes=?, updated_at=?
+                    WHERE id=?
+                    """,
+                    (
+                        clean_name or existing["name"],
+                        clean_bus or existing["business"],
+                        clean_wa or existing["whatsapp"],
+                        project_slug or existing["project_slug"],
+                        site_url or existing["site_url"],
+                        price_f if price not in (None, "", 0) else existing["price"],
+                        rec_f if recurring not in (None, "", 0) else existing["recurring"],
+                        clean_status,
+                        renewal_date or existing["renewal_date"],
+                        notes or existing["notes"],
+                        now,
+                        cid,
+                    ),
+                )
+            else:
+                cur = conn.execute(
+                    """
+                    INSERT INTO clients(
+                      name, business, whatsapp, project_slug, site_url,
+                      price, recurring, status, renewal_date, notes, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        clean_name, clean_bus, clean_wa, project_slug, site_url,
+                        price_f, rec_f, clean_status, renewal_date, notes, now, now,
+                    ),
+                )
+                cid = cur.lastrowid
+            conn.commit()
+            row = conn.execute("SELECT * FROM clients WHERE id = ?", (cid,)).fetchone()
+            return dict(row)
+
+    def list_clients(self, status: Optional[str] = None) -> List[Dict]:
+        with self._lock, self._connect() as conn:
+            if status:
+                rows = conn.execute(
+                    "SELECT * FROM clients WHERE status = ? ORDER BY updated_at DESC",
+                    (status.strip().lower(),),
+                ).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM clients ORDER BY updated_at DESC").fetchall()
+            return [dict(r) for r in rows]
+
+    def delete_client(self, client_id: int) -> bool:
+        with self._lock, self._connect() as conn:
+            cur = conn.execute("DELETE FROM clients WHERE id = ?", (int(client_id),))
+            conn.commit()
+            return cur.rowcount > 0
+
+    def get_crm_summary(self) -> Dict:
+        clients = self.list_clients()
+        closed_total = sum(c["price"] for c in clients if c["status"] in ("closed", "delivered"))
+        negotiating_total = sum(c["price"] for c in clients if c["status"] in ("lead", "negotiating"))
+        mrr_total = sum(c["recurring"] for c in clients if c["status"] in ("closed", "delivered"))
+        return {
+            "total_clients": len(clients),
+            "closed_total": round(closed_total, 2),
+            "negotiating_total": round(negotiating_total, 2),
+            "mrr_total": round(mrr_total, 2),
+        }
+
     def get_stats(self) -> Dict:
         with self._lock, self._connect() as conn:
             total_msgs = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
             total_facts = conn.execute("SELECT COUNT(*) FROM profile").fetchone()[0]
             total_summaries = conn.execute("SELECT COUNT(*) FROM summaries").fetchone()[0]
+            total_clients = conn.execute("SELECT COUNT(*) FROM clients").fetchone()[0]
             return {
                 "total_messages": total_msgs,
                 "total_profile_facts": total_facts,
                 "total_summaries": total_summaries,
+                "total_clients": total_clients,
                 "fts_enabled": self._fts_enabled,
                 "db_path": str(self.db_path),
             }

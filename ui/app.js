@@ -13,6 +13,7 @@
   const promptInput = document.getElementById("promptInput");
   const btnSend = document.getElementById("btnSend");
   const btnMic = document.getElementById("btnMic");
+  const btnLiveVoice = document.getElementById("btnLiveVoice");
   const btnUploadPrint = document.getElementById("btnUploadPrint");
   const ocrFileInput = document.getElementById("ocrFileInput");
   const ocrBanner = document.getElementById("ocrBanner");
@@ -34,10 +35,21 @@
   const btnClosePreview = document.getElementById("btnClosePreview");
   const btnPublishGitHub = document.getElementById("btnPublishGitHub");
   const btnOpenLive = document.getElementById("btnOpenLive");
+  const btnPhotosLogo = document.getElementById("btnPhotosLogo");
+  const btnUndoProject = document.getElementById("btnUndoProject");
   const btnDownloadZip = document.getElementById("btnDownloadZip");
   const btnLinkQr = document.getElementById("btnLinkQr");
   const previewToast = document.getElementById("previewToast");
 
+  // Photos & Logo Modal
+  const photosDrawer = document.getElementById("photosDrawer");
+  const btnClosePhotos = document.getElementById("btnClosePhotos");
+  const photosProjectTitle = document.getElementById("photosProjectTitle");
+  const assetFileInput = document.getElementById("assetFileInput");
+  const itemPhotosList = document.getElementById("itemPhotosList");
+  const itemPhotosCard = document.getElementById("itemPhotosCard");
+
+  // Link & QR Modal
   const linkQrDrawer = document.getElementById("linkQrDrawer");
   const btnCloseLinkQr = document.getElementById("btnCloseLinkQr");
   const lqProjectTitle = document.getElementById("lqProjectTitle");
@@ -53,6 +65,7 @@
   const lqQrDownload = document.getElementById("lqQrDownload");
   const btnCopyLiveUrl = document.getElementById("btnCopyLiveUrl");
 
+  // Memory & CRM Modal
   const memoryDrawer = document.getElementById("memoryDrawer");
   const btnCloseMemory = document.getElementById("btnCloseMemory");
   const memGithubStatus = document.getElementById("memGithubStatus");
@@ -65,13 +78,21 @@
   const memFactsList = document.getElementById("memFactsList");
   const memSummaryText = document.getElementById("memSummaryText");
 
+  const crmClosedVal = document.getElementById("crmClosedVal");
+  const crmNegVal = document.getElementById("crmNegVal");
+  const crmMrrVal = document.getElementById("crmMrrVal");
+  const crmForm = document.getElementById("crmForm");
+  const crmClientsList = document.getElementById("crmClientsList");
+
   let isBusy = false;
   let voiceEnabled = false;
+  let liveVoiceMode = false;
   let recognition = null;
   let isRecording = false;
   let projectsCache = [];
   let githubUsername = "";
   let currentLiveUrl = "";
+  let pendingUploadTarget = { role: "logo", itemIndex: null };
 
   function setOrbState(state, statusLabel) {
     orbStage.dataset.state = state;
@@ -145,20 +166,38 @@
     chatFeed.scrollTop = chatFeed.scrollHeight;
   }
 
+  function startListeningSafe() {
+    if (!recognition || isRecording || isBusy) return;
+    try {
+      recognition.start();
+    } catch {}
+  }
+
   function speakText(text) {
-    if (!voiceEnabled || !("speechSynthesis" in window)) return;
+    const shouldSpeak = voiceEnabled || liveVoiceMode;
+    if (!shouldSpeak || !("speechSynthesis" in window)) {
+      if (liveVoiceMode && !isBusy) setTimeout(startListeningSafe, 450);
+      return;
+    }
     try {
       window.speechSynthesis.cancel();
       const clean = text
-        .replace(/```[\s\S]*?```/g, "código gerado")
+        .replace(/```[\s\S]*?```/g, "mensagem pronta na tela")
         .replace(/https?:\/\/\S+/g, "link disponível na tela")
         .replace(/[*`#_]/g, "");
-      const utter = new SpeechSynthesisUtterance(clean);
+      const utter = new SpeechSynthesisUtterance(clean.slice(0, 600));
       utter.lang = "pt-BR";
       utter.rate = 1.05;
       utter.onstart = () => setOrbState("speaking", "J.A.R.V.I.S. FALANDO...");
       utter.onend = () => {
-        if (!isBusy) setOrbState("idle", "SUPER STUDIO ONLINE • AGUARDANDO COMANDO");
+        if (!isBusy) {
+          if (liveVoiceMode) {
+            setOrbState("listening", "CONVERSA LIVRE • PODE FALAR...");
+            setTimeout(startListeningSafe, 450);
+          } else {
+            setOrbState("idle", "SUPER STUDIO v2 • AGUARDANDO COMANDO");
+          }
+        }
       };
       window.speechSynthesis.speak(utter);
     } catch {}
@@ -179,11 +218,45 @@
       ocrBanner.classList.remove("hidden");
       ocrBannerText.textContent =
         count === 1
-          ? "📸 1 print lido na memória (pode anexar mais ou montar)"
+          ? "📸 1 print lido na memória (anexe mais ou monte)"
           : `📸 ${count} prints lidos na memória`;
     } else {
       ocrBanner.classList.add("hidden");
     }
+  }
+
+  // Compressão automática de foto no navegador (deixa leve p/ 4G e GitHub Pages)
+  function compressImageToDataUrl(file, maxSide = 960, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => resolve(reader.result);
+        img.onload = () => {
+          let w = img.width;
+          let h = img.height;
+          if (w > maxSide || h > maxSide) {
+            if (w >= h) {
+              h = Math.round((h * maxSide) / w);
+              w = maxSide;
+            } else {
+              w = Math.round((w * maxSide) / h);
+              h = maxSide;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          const isPng = file.type === "image/png" && maxSide <= 512;
+          resolve(canvas.toDataURL(isPng ? "image/png" : "image/jpeg", quality));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   async function checkStatus() {
@@ -193,9 +266,9 @@
       if (data.llm_online) {
         engineDot.className = "status-dot online";
         const ghTag = data.github && data.github.authenticated ? ` • @${data.github.username}` : "";
-        engineLabel.textContent = `${data.model_name || "QWEN 2.5 3B"} • STUDIO${ghTag}`;
+        engineLabel.textContent = `${data.model_name || "QWEN 3 8B"} • ONLINE${ghTag}`;
         if (!isBusy && orbStage.dataset.state === "error") {
-          setOrbState("idle", "SUPER STUDIO ONLINE • AGUARDANDO COMANDO");
+          setOrbState("idle", "SUPER STUDIO v2 • AGUARDANDO COMANDO");
         }
       } else {
         engineDot.className = "status-dot";
@@ -221,9 +294,7 @@
       const res = await fetch("/api/history");
       const data = await res.json();
       const msgs = data.messages || [];
-      if (msgs.length > 0) {
-        msgs.forEach((m) => appendMessage(m.role, m.content));
-      }
+      if (msgs.length > 0) msgs.forEach((m) => appendMessage(m.role, m.content));
     } catch {}
   }
 
@@ -261,6 +332,64 @@
     } catch {}
   }
 
+  async function loadCrmPanel() {
+    try {
+      const res = await fetch("/api/crm");
+      const data = await res.json();
+      const sum = data.summary || {};
+      const fmtMoney = (v) => "R$ " + Number(v || 0).toFixed(0);
+      crmClosedVal.textContent = fmtMoney(sum.closed_total);
+      crmNegVal.textContent = fmtMoney(sum.negotiating_total);
+      crmMrrVal.textContent = fmtMoney(sum.mrr_total);
+
+      const clients = data.clients || [];
+      const statusLabel = {
+        lead: "Lead",
+        negotiating: "Negociação",
+        closed: "Fechado",
+        delivered: "Entregue",
+      };
+
+      crmClientsList.innerHTML = "";
+      if (!clients.length) {
+        crmClientsList.innerHTML = '<p class="mem-summary">Nenhum cliente cadastrado ainda. Cadastre acima ou peça pro Jarvis gerar uma proposta!</p>';
+        return;
+      }
+
+      clients.forEach((c) => {
+        const row = document.createElement("div");
+        row.className = "crm-client-row";
+        const waBtn = c.whatsapp
+          ? `<a class="util-btn" href="https://wa.me/${escapeHtml(c.whatsapp)}" target="_blank" rel="noopener">📲 WhatsApp</a>`
+          : "";
+        const linkBtn = c.site_url
+          ? `<a class="live-link-btn" href="${escapeHtml(c.site_url)}" target="_blank" rel="noopener">Site ↗</a>`
+          : "";
+        row.innerHTML = `
+          <div class="crm-client-top">
+            <div><strong>${escapeHtml(c.name)}</strong> ${c.business ? `<span class="crm-client-meta">• ${escapeHtml(c.business)}</span>` : ""}</div>
+            <span class="crm-badge ${escapeHtml(c.status)}">${escapeHtml(statusLabel[c.status] || c.status)}</span>
+          </div>
+          <div class="crm-client-meta">
+            Valor: <strong>R$ ${Number(c.price || 0).toFixed(2)}</strong>
+            ${c.renewal_date ? ` • Renovação: ${escapeHtml(c.renewal_date)}` : ""}
+            ${c.notes ? ` • ${escapeHtml(c.notes)}` : ""}
+          </div>
+          <div class="lq-btn-row">
+            ${waBtn}
+            ${linkBtn}
+            <button type="button" class="mem-del-btn" data-del-crm="${c.id}">Apagar</button>
+          </div>
+        `;
+        row.querySelector("[data-del-crm]").addEventListener("click", async () => {
+          await fetch(`/api/crm/${c.id}`, { method: "DELETE" });
+          loadCrmPanel();
+        });
+        crmClientsList.appendChild(row);
+      });
+    } catch {}
+  }
+
   async function loadProjects(autoOpenSlug = null) {
     try {
       const res = await fetch("/api/projects");
@@ -274,6 +403,8 @@
         projectSelect.style.display = "none";
         btnPublishGitHub.classList.add("hidden");
         btnOpenLive.classList.add("hidden");
+        btnPhotosLogo.classList.add("hidden");
+        btnUndoProject.classList.add("hidden");
         btnLinkQr.classList.add("hidden");
         btnDownloadZip.classList.add("hidden");
         return;
@@ -281,6 +412,7 @@
 
       projectSelect.style.display = "block";
       btnPublishGitHub.classList.remove("hidden");
+      btnPhotosLogo.classList.remove("hidden");
       btnLinkQr.classList.remove("hidden");
       btnDownloadZip.classList.remove("hidden");
       projectsCache.forEach((p) => {
@@ -312,6 +444,12 @@
       btnOpenLive.classList.add("hidden");
     }
 
+    if (proj && proj.history_count > 0) {
+      btnUndoProject.classList.remove("hidden");
+    } else {
+      btnUndoProject.classList.add("hidden");
+    }
+
     if (openDrawer) {
       previewDrawer.classList.add("open");
       previewDrawer.setAttribute("aria-hidden", "false");
@@ -321,6 +459,76 @@
   function closePreview() {
     previewDrawer.classList.remove("open");
     previewDrawer.setAttribute("aria-hidden", "true");
+  }
+
+  async function undoCurrentProject() {
+    const slug = projectSelect.value;
+    if (!slug) return;
+    btnUndoProject.disabled = true;
+    showPreviewToast("Restaurando versão anterior...");
+    try {
+      const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/undo`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Sem versões anteriores");
+      await loadProjects(slug);
+      showPreviewToast("↶ Versão anterior restaurada!");
+    } catch (err) {
+      showPreviewToast(`⚠️ ${escapeHtml(err.message)}`, true);
+    } finally {
+      btnUndoProject.disabled = false;
+    }
+  }
+
+  function openPhotosModal() {
+    const slug = projectSelect.value;
+    if (!slug) return;
+    const proj = projectsCache.find((p) => p.slug === slug);
+    photosProjectTitle.textContent = proj ? proj.name : slug;
+
+    const items = (proj && proj.items_summary) || [];
+    if (items.length > 0) {
+      itemPhotosCard.classList.remove("hidden");
+      itemPhotosList.innerHTML = items.map((it) => `
+        <div class="mem-fact-item">
+          <div><strong>#${it.index}</strong> ${escapeHtml(it.name)} ${it.image ? '<span class="crm-badge closed">c/ foto</span>' : ""}</div>
+          <button type="button" class="util-btn" data-upload-item="${it.index}">📷 Foto</button>
+        </div>
+      `).join("");
+    } else {
+      itemPhotosCard.classList.add("hidden");
+    }
+
+    photosDrawer.classList.add("open");
+    photosDrawer.setAttribute("aria-hidden", "false");
+  }
+
+  async function handleAssetFileSelected(file) {
+    const slug = projectSelect.value;
+    if (!file || !slug) return;
+    showPreviewToast("Otimizando e aplicando foto no projeto...");
+    try {
+      const maxSide = pendingUploadTarget.role === "logo" ? 420 : 960;
+      const compressedDataUrl = await compressImageToDataUrl(file, maxSide, 0.82);
+      const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/upload`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          image: compressedDataUrl,
+          role: pendingUploadTarget.role,
+          item_index: pendingUploadTarget.itemIndex,
+          filename: file.name,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Falha ao salvar imagem");
+      photosDrawer.classList.remove("open");
+      await loadProjects(slug);
+      showPreviewToast("✓ Foto otimizada e aplicada ao vivo!");
+    } catch (err) {
+      showPreviewToast(`⚠️ ${escapeHtml(err.message)}`, true);
+    } finally {
+      assetFileInput.value = "";
+    }
   }
 
   async function publishCurrentProject(customRepo = "") {
@@ -338,9 +546,7 @@
         body: JSON.stringify(customRepo ? { custom_link: customRepo } : {}),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Falha ao publicar no GitHub");
-      }
+      if (!res.ok || !data.ok) throw new Error(data.error || "Falha ao publicar no GitHub");
 
       await loadProjects(slug);
       showPreviewToast(
@@ -414,9 +620,7 @@
 
       if (andPublish) {
         const pub = await publishCurrentProject(payload.custom_link);
-        if (pub && pub.ok) {
-          await openLinkQrModal();
-        }
+        if (pub && pub.ok) await openLinkQrModal();
       } else {
         await openLinkQrModal();
         showPreviewToast("Rascunho salvo! Quando quiser colocar no ar, toque em Publicar.");
@@ -427,7 +631,6 @@
     }
   }
 
-  // OCR Image Upload
   async function handlePrintUpload(file) {
     if (!file || isBusy) return;
     isBusy = true;
@@ -449,9 +652,7 @@
         body: JSON.stringify({ image: dataUrl, filename: file.name }),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Falha ao ler imagem");
-      }
+      if (!res.ok || !data.ok) throw new Error(data.error || "Falha ao ler imagem");
 
       updateOcrBanner(data.buffer_count || 1);
       const countItems = (data.hints && data.hints.detected_items_count) || 0;
@@ -460,7 +661,7 @@
         "assistant",
         `📸 **Print lido com sucesso!** (${data.lines} linhas, ${countItems} preços detectados)\n\n` +
           `\`\`\`\n${previewText || "(texto vazio)"}\n\`\`\`\n` +
-          `Você pode **anexar mais prints** deste cardápio ou tocar em **Montar Cardápio** (ou me dizer o nome da loja e estilo que eu já monto tudo!).`
+          `Anexe mais prints se quiser, ou toque em **Montar Cardápio**!`
       );
       setOrbState("idle", "PRINT LIDO • PRONTO PARA MONTAR");
     } catch (err) {
@@ -487,7 +688,7 @@
     let accumulated = "";
 
     setOrbState("thinking", "CONSULTANDO SUPER MEMÓRIA & SKILLS...");
-    addStep("Multi-Skill + SQLite");
+    addStep("Qwen3 + Multi-Skill");
 
     try {
       const response = await fetch("/api/chat", {
@@ -496,9 +697,7 @@
         body: JSON.stringify({ message: trimmed }),
       });
 
-      if (!response.ok || !response.body) {
-        throw new Error(`HTTP ${response.status}`);
-      }
+      if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder("utf-8");
@@ -522,9 +721,7 @@
             setOrbState(payload.state || "working", payload.message);
             if (payload.step) addStep(payload.step);
           } else if (payload.type === "token") {
-            if (accumulated === "") {
-              setOrbState("speaking", "J.A.R.V.I.S. RESPONDENDO...");
-            }
+            if (accumulated === "") setOrbState("speaking", "J.A.R.V.I.S. RESPONDENDO...");
             accumulated += payload.content;
             assistantBubble.innerHTML = renderMarkdown(accumulated);
             scrollToBottom();
@@ -535,7 +732,7 @@
             addStep("Publicado no GitHub Pages!");
             await loadProjects();
           } else if (payload.type === "memory_updated") {
-            addStep("Super Memória atualizada");
+            addStep("Memória / CRM atualizado");
           } else if (payload.type === "error") {
             setOrbState("error", payload.message || "ERRO NO NÚCLEO");
             assistantBubble.innerHTML = renderMarkdown(accumulated || `⚠️ ${payload.message}`);
@@ -549,16 +746,16 @@
     } catch (err) {
       setOrbState("error", "FALHA NA COMUNICAÇÃO COM O NÚCLEO");
       assistantBubble.innerHTML = renderMarkdown(
-        `⚠️ Não consegui conectar ao servidor do Jarvis (${err.message}). Verifique se o Termux está rodando o comando \`jarvis\`.`
+        `⚠️ Não consegui conectar ao servidor do Jarvis (${err.message}). Verifique se o Termux está rodando \`jarvis\`.`
       );
     } finally {
       isBusy = false;
       btnSend.disabled = false;
       setTimeout(() => {
-        if (!isBusy) {
+        if (!isBusy && !liveVoiceMode) {
           clearSteps();
           if (orbStage.dataset.state !== "error") {
-            setOrbState("idle", "SUPER STUDIO ONLINE • AGUARDANDO COMANDO");
+            setOrbState("idle", "SUPER STUDIO v2 • AGUARDANDO COMANDO");
           }
         }
       }, 3200);
@@ -574,7 +771,7 @@
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       btnMic.style.opacity = "0.45";
-      btnMic.title = "Reconhecimento de voz não suportado neste navegador";
+      btnLiveVoice.style.opacity = "0.45";
       return;
     }
 
@@ -586,7 +783,7 @@
     recognition.onstart = () => {
       isRecording = true;
       btnMic.classList.add("recording");
-      setOrbState("listening", "OUVINDO VOCÊ...");
+      setOrbState("listening", liveVoiceMode ? "CONVERSA LIVRE • OUVINDO..." : "OUVINDO VOCÊ...");
     };
 
     recognition.onresult = (event) => {
@@ -599,13 +796,21 @@
     recognition.onerror = () => {
       isRecording = false;
       btnMic.classList.remove("recording");
-      setOrbState("idle", "SUPER STUDIO ONLINE • AGUARDANDO COMANDO");
+      if (!isBusy) {
+        if (liveVoiceMode) {
+          setTimeout(startListeningSafe, 900);
+        } else {
+          setOrbState("idle", "SUPER STUDIO v2 • AGUARDANDO COMANDO");
+        }
+      }
     };
 
     recognition.onend = () => {
       isRecording = false;
       btnMic.classList.remove("recording");
-      if (!isBusy) setOrbState("idle", "SUPER STUDIO ONLINE • AGUARDANDO COMANDO");
+      if (!isBusy && !liveVoiceMode) {
+        setOrbState("idle", "SUPER STUDIO v2 • AGUARDANDO COMANDO");
+      }
     };
   }
 
@@ -614,7 +819,6 @@
     e.preventDefault();
     sendPrompt(promptInput.value);
   });
-
   promptInput.addEventListener("input", autoResizeTextarea);
   promptInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -629,27 +833,36 @@
 
   btnUploadPrint.addEventListener("click", () => ocrFileInput.click());
   ocrFileInput.addEventListener("change", () => {
-    if (ocrFileInput.files && ocrFileInput.files[0]) {
-      handlePrintUpload(ocrFileInput.files[0]);
-    }
+    if (ocrFileInput.files && ocrFileInput.files[0]) handlePrintUpload(ocrFileInput.files[0]);
   });
-
   btnBuildFromOcr.addEventListener("click", () => {
     sendPrompt("Monta um cardápio digital completo e profissional usando todos os itens e preços dos prints que eu enviei.");
   });
-
   btnClearOcr.addEventListener("click", async () => {
     await fetch("/api/ocr/clear", { method: "POST" }).catch(() => {});
     updateOcrBanner(0);
   });
 
   btnMic.addEventListener("click", () => {
-    if (!recognition) {
-      alert("Use o Google Chrome no Android para ativar o microfone.");
-      return;
-    }
+    if (!recognition) { alert("Use o Google Chrome no Android para ativar o microfone."); return; }
     if (isRecording) recognition.stop();
-    else recognition.start();
+    else startListeningSafe();
+  });
+
+  btnLiveVoice.addEventListener("click", () => {
+    if (!recognition) { alert("Use o Google Chrome no Android para o Modo Conversa Livre."); return; }
+    liveVoiceMode = !liveVoiceMode;
+    btnLiveVoice.classList.toggle("live-on", liveVoiceMode);
+    if (liveVoiceMode) {
+      voiceEnabled = true;
+      btnVoiceToggle.classList.add("active");
+      setOrbState("listening", "CONVERSA LIVRE ATIVADA • PODE FALAR...");
+      startListeningSafe();
+    } else {
+      if (isRecording) recognition.stop();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      setOrbState("idle", "CONVERSA LIVRE DESATIVADA");
+    }
   });
 
   btnVoiceToggle.addEventListener("click", () => {
@@ -666,7 +879,7 @@
     orbStage.classList.remove("compact");
     updateOcrBanner(0);
     clearSteps();
-    setOrbState("idle", "NOVA CONVERSA • SUPER MEMÓRIA PRESERVADA");
+    setOrbState("idle", "NOVA CONVERSA • MEMÓRIA & CRM PRESERVADOS");
   });
 
   btnProjects.addEventListener("click", async () => {
@@ -674,7 +887,6 @@
     previewDrawer.classList.add("open");
     previewDrawer.setAttribute("aria-hidden", "false");
   });
-
   btnClosePreview.addEventListener("click", closePreview);
   btnReloadPreview.addEventListener("click", () => {
     if (projectSelect.value) openProjectPreview(projectSelect.value, true);
@@ -682,17 +894,38 @@
   projectSelect.addEventListener("change", () => openProjectPreview(projectSelect.value, true));
   btnPublishGitHub.addEventListener("click", () => publishCurrentProject());
   btnLinkQr.addEventListener("click", openLinkQrModal);
+  btnPhotosLogo.addEventListener("click", openPhotosModal);
+  btnUndoProject.addEventListener("click", undoCurrentProject);
 
+  // Photos modal bindings
+  btnClosePhotos.addEventListener("click", () => {
+    photosDrawer.classList.remove("open");
+    photosDrawer.setAttribute("aria-hidden", "true");
+  });
+  photosDrawer.addEventListener("click", (e) => {
+    const roleBtn = e.target.closest("[data-upload-role]");
+    if (roleBtn) {
+      pendingUploadTarget = { role: roleBtn.dataset.uploadRole, itemIndex: null };
+      assetFileInput.click();
+      return;
+    }
+    const itemBtn = e.target.closest("[data-upload-item]");
+    if (itemBtn) {
+      pendingUploadTarget = { role: "item", itemIndex: Number(itemBtn.dataset.uploadItem) };
+      assetFileInput.click();
+    }
+  });
+  assetFileInput.addEventListener("change", () => {
+    if (assetFileInput.files && assetFileInput.files[0]) handleAssetFileSelected(assetFileInput.files[0]);
+  });
+
+  // Link & QR bindings
   btnCloseLinkQr.addEventListener("click", () => {
     linkQrDrawer.classList.remove("open");
     linkQrDrawer.setAttribute("aria-hidden", "true");
   });
-  linkSeoForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    saveLinkSettings(false);
-  });
+  linkSeoForm.addEventListener("submit", (e) => { e.preventDefault(); saveLinkSettings(false); });
   btnSaveAndPublish.addEventListener("click", () => saveLinkSettings(true));
-
   if (btnCopyLiveUrl) {
     btnCopyLiveUrl.addEventListener("click", async () => {
       if (!currentLiveUrl) return;
@@ -706,14 +939,23 @@
     });
   }
 
+  // Memory & CRM modal bindings
   btnMemory.addEventListener("click", async () => {
-    await loadMemoryPanel();
+    await Promise.all([loadMemoryPanel(), loadCrmPanel()]);
     memoryDrawer.classList.add("open");
     memoryDrawer.setAttribute("aria-hidden", "false");
   });
   btnCloseMemory.addEventListener("click", () => {
     memoryDrawer.classList.remove("open");
     memoryDrawer.setAttribute("aria-hidden", "true");
+  });
+  document.querySelectorAll("[data-dtab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.dtab;
+      document.querySelectorAll("[data-dtab]").forEach((b) => b.classList.toggle("active", b === btn));
+      document.getElementById("tabMemory").classList.toggle("hidden", target !== "tabMemory");
+      document.getElementById("tabCrm").classList.toggle("hidden", target !== "tabCrm");
+    });
   });
   memoryForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -728,6 +970,25 @@
     memKey.value = "";
     memValue.value = "";
     loadMemoryPanel();
+  });
+  crmForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      name: document.getElementById("crmName").value.trim(),
+      business: document.getElementById("crmBusiness").value.trim(),
+      whatsapp: document.getElementById("crmWhatsapp").value.trim(),
+      price: document.getElementById("crmPrice").value || 0,
+      status: document.getElementById("crmStatus").value,
+      renewal_date: document.getElementById("crmRenewal").value,
+    };
+    if (!payload.name) return;
+    await fetch("/api/crm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    crmForm.reset();
+    loadCrmPanel();
   });
 
   initSpeechRecognition();

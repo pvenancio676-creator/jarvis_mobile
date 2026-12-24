@@ -14,8 +14,8 @@ NC='\033[0m'
 
 INSTALL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODELS_DIR="${INSTALL_DIR}/models"
-MODEL_FILE="${MODELS_DIR}/qwen2.5-3b-instruct-q4_k_m.gguf"
-MODEL_URL="https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf"
+MODEL_FILE="${MODELS_DIR}/Qwen3-8B-Q3_K_M.gguf"
+MODEL_URL="https://huggingface.co/unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q3_K_M.gguf"
 
 IS_TERMUX=false
 if [ -n "${TERMUX_VERSION:-}" ] || [ -d "/data/data/com.termux/files/usr" ]; then
@@ -114,16 +114,16 @@ else
   fi
 fi
 
-# 4. Baixar modelo Qwen 2.5 3B Instruct (Q4_K_M ~ 2.0 GB)
-echo -e "${CYAN}[4/5] Verificando modelo Qwen 2.5 3B Instruct (Q4_K_M ~ 2 GB)...${NC}"
+# 4. Baixar modelo Qwen3-8B (Q3_K_M ~ 4.12 GB)
+echo -e "${CYAN}[4/5] Verificando modelo Qwen3-8B (Q3_K_M ~ 4.12 GB)...${NC}"
 mkdir -p "${MODELS_DIR}"
 
-if [ -f "${MODEL_FILE}" ] && [ "$(wc -c < "${MODEL_FILE}")" -gt 1500000000 ]; then
+if [ -f "${MODEL_FILE}" ] && [ "$(wc -c < "${MODEL_FILE}")" -gt 3800000000 ]; then
   echo -e "${GREEN}>> Modelo já baixado: ${MODEL_FILE}${NC}"
 else
-  echo -e "${YELLOW}>> Baixando Qwen2.5-3B-Instruct (Q4_K_M). Se a internet cair, rode bash install.sh novamente que ele continua de onde parou.${NC}"
+  echo -e "${YELLOW}>> Baixando Qwen3-8B (Q3_K_M ~4.12 GB). Se a internet cair, rode bash install.sh novamente que ele continua de onde parou.${NC}"
   if command -v curl >/dev/null 2>&1; then
-    curl -L -C - --retry 5 --retry-delay 3 -o "${MODEL_FILE}" "${MODEL_URL}"
+    curl -fL -C - --retry 5 --retry-delay 3 -o "${MODEL_FILE}" "${MODEL_URL}"
   else
     wget -c --tries=5 -O "${MODEL_FILE}" "${MODEL_URL}"
   fi

@@ -8,6 +8,7 @@ J.A.R.V.I.S. Mobile - Gerenciador de Projetos & Edição Cirúrgica (Fase 3 - Su
 - Exporta projeto pronto em .zip
 """
 
+import base64
 import copy
 import json
 import os
@@ -127,6 +128,137 @@ class ProjectManager:
         (proj_dir / "index.html").write_text(html_out, encoding="utf-8")
         return self.save_meta(proj_dir.name, normalized_bp)
 
+    def _history_dir(self, slug: str) -> Path:
+        return self._safe_dir(slug) / ".history"
+
+    def _snapshot_version(self, slug: str):
+        """Salva um snapshot leve antes de editar/trocar fotos para permitir Desfazer (últimas 10 versões)."""
+        meta = self.load_meta(slug)
+        if not meta:
+            return
+        hdir = self._history_dir(slug)
+        hdir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
+        (hdir / f"v_{stamp}.json").write_text(
+            json.dumps(meta, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        snaps = sorted(hdir.glob("v_*.json"))
+        for old in snaps[:-10]:
+            old.unlink(missing_ok=True)
+
+    def history_count(self, slug: str) -> int:
+        hdir = self._history_dir(slug)
+        if not hdir.is_dir():
+            return 0
+        return len(list(hdir.glob("v_*.json")))
+
+    def undo_project(self, slug: str) -> Dict[str, Any]:
+        """Restaura a versão anterior salva em .history/ e recompila o HTML."""
+        hdir = self._history_dir(slug)
+        snaps = sorted(hdir.glob("v_*.json")) if hdir.is_dir() else []
+        if not snaps:
+            raise ValueError("Não há versões anteriores salvas para desfazer neste projeto.")
+        last_snap = snaps[-1]
+        prev_meta = json.loads(last_snap.read_text(encoding="utf-8"))
+        last_snap.unlink(missing_ok=True)
+        return self._compile_and_write(slug, prev_meta)
+
+    def save_project_image(
+        self,
+        slug: str,
+        image_b64: str,
+        role: str = "logo",
+        item_index: Optional[int] = None,
+        filename: str = "photo.jpg",
+    ) -> Dict[str, Any]:
+        """Salva logo, capa, foto de item do cardápio ou antes/depois em assets/ e recompila."""
+        meta = self.load_meta(slug)
+        if not meta:
+            raise FileNotFoundError(f"Projeto '{slug}' não encontrado.")
+
+        data = image_b64.strip()
+        ext = Path(filename).suffix.lower() or ".jpg"
+        if "," in data and data.startswith("data:"):
+            header, data = data.split(",", 1)
+            if "webp" in header:
+                ext = ".webp"
+            elif "png" in header:
+                ext = ".png"
+            elif "jpeg" in header or "jpg" in header:
+                ext = ".jpg"
+
+        if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+            ext = ".jpg"
+
+        raw_bytes = base64.b64decode(data)
+        if len(raw_bytes) < 64:
+            raise ValueError("Imagem vazia ou inválida.")
+        if len(raw_bytes) > 8 * 1024 * 1024:
+            raise ValueError("Imagem muito grande (máx 8 MB).")
+
+        self._snapshot_version(slug)
+
+        if not meta.get("sections"):
+            hydrated = hydrate_blueprint(meta, prompt_hint=meta.get("name", ""))
+            hydrated["github"] = meta.get("github") or {}
+            hydrated["created_at"] = meta.get("created_at") or utc_now()
+            meta = hydrated
+
+        proj_dir = self._safe_dir(slug)
+        assets_dir = proj_dir / "assets"
+        assets_dir.mkdir(parents=True, exist_ok=True)
+
+        clean_role = str(role or "logo").strip().lower()
+        stamp = datetime.now(timezone.utc).strftime("%H%M%S")
+
+        if clean_role == "logo":
+            fname = f"logo_{stamp}{ext}"
+            (assets_dir / fname).write_bytes(raw_bytes)
+            meta["logo"] = f"assets/{fname}"
+        elif clean_role == "cover":
+            fname = f"cover_{stamp}{ext}"
+            (assets_dir / fname).write_bytes(raw_bytes)
+            meta["cover_image"] = f"assets/{fname}"
+        elif clean_role in ("before", "after"):
+            fname = f"{clean_role}_{stamp}{ext}"
+            (assets_dir / fname).write_bytes(raw_bytes)
+            rel_path = f"assets/{fname}"
+            applied = False
+            for sec in meta.get("sections", []):
+                if sec.get("block") == "before_after":
+                    sec.setdefault("data", {})[f"{clean_role}_image"] = rel_path
+                    applied = True
+                    break
+            if not applied:
+                meta.setdefault("sections", []).insert(
+                    1,
+                    {"block": "before_after", "data": {f"{clean_role}_image": rel_path}},
+                )
+        elif clean_role == "item":
+            items = _find_menu_items_list(meta)
+            idx = int(item_index or 1)
+            if not items or idx < 1 or idx > len(items):
+                raise ValueError("Item não encontrado no cardápio/catálogo.")
+            fname = f"item_{idx}_{stamp}{ext}"
+            (assets_dir / fname).write_bytes(raw_bytes)
+            items[idx - 1]["image"] = f"assets/{fname}"
+            meta["items"] = items
+        elif clean_role == "gallery":
+            idx = int(item_index or 1)
+            for sec in meta.get("sections", []):
+                if sec.get("block") == "gallery_portfolio":
+                    gitems = sec.setdefault("data", {}).setdefault("items", [])
+                    if 1 <= idx <= len(gitems):
+                        fname = f"gallery_{idx}_{stamp}{ext}"
+                        (assets_dir / fname).write_bytes(raw_bytes)
+                        gitems[idx - 1]["image"] = f"assets/{fname}"
+                        break
+        else:
+            raise ValueError(f"Tipo de imagem desconhecido: {clean_role}")
+
+        return self._compile_and_write(slug, meta)
+
     def list_projects(self) -> List[Dict[str, Any]]:
         items = []
         if not self.projects_dir.exists():
@@ -137,6 +269,7 @@ class ProjectManager:
                 github = meta.get("github") or {}
                 link_cfg = meta.get("link") or {}
                 seo = meta.get("seo") or {}
+                menu_items = _find_menu_items_list(meta) if meta.get("sections") else (meta.get("items") or [])
                 items.append({
                     "slug": entry.name,
                     "name": meta.get("name") or entry.name.replace("-", " ").title(),
@@ -150,6 +283,13 @@ class ProjectManager:
                     "custom_link": link_cfg.get("repo_name") or entry.name,
                     "seo_title": seo.get("title") or meta.get("name") or entry.name,
                     "seo_description": seo.get("description") or meta.get("tagline") or "",
+                    "logo": meta.get("logo") or "",
+                    "cover_image": meta.get("cover_image") or "",
+                    "items_summary": [
+                        {"index": i + 1, "name": it.get("name", f"Item {i+1}"), "image": it.get("image", "")}
+                        for i, it in enumerate(menu_items[:40]) if isinstance(it, dict)
+                    ],
+                    "history_count": self.history_count(entry.name),
                     "updated_at": meta.get("updated_at") or "",
                     "path": str(entry),
                 })
@@ -180,6 +320,9 @@ class ProjectManager:
         meta = self.load_meta(slug)
         if not meta:
             raise FileNotFoundError(f"Projeto '{slug}' não encontrado.")
+
+        # Salva versão anterior automaticamente para permitir Desfazer (Undo)
+        self._snapshot_version(slug)
 
         # Se for um projeto legado da Fase 2 (sem sections), hidrata primeiro mantendo os dados
         if not meta.get("sections"):

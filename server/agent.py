@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """
-J.A.R.V.I.S. Mobile - Coordenador Multi-Skill & Ferramentas (Fase 3 - Super Studio)
-Fluxo inteligente desenhado para extrair o máximo do Qwen 2.5 3B:
-- Seleciona automaticamente as Skills nas 4 camadas (Arquitetura, Nicho, Arte, Interatividade)
-- Injeta apenas o catálogo enxuto relevante no contexto (sem estourar 4096 tokens)
-- Suporta OCR de prints de cardápios/WhatsApp (incluindo múltiplos prints seguidos)
-- Edição cirúrgica (por nome ou posição), Clonagem, Link Personalizado e GitHub Pages
+J.A.R.V.I.S. Mobile - Coordenador Multi-Skill, Propostas & Mini-CRM (Fase 4 - Qwen3-8B)
+- Otimizado para Qwen3-8B (Q3_K_M) com modo direto (sem monólogo <think> visível)
+- Super Studio v2 (9 arquiteturas, 21 nichos, 36+ blocos, Meio-a-Meio, Cupons, Antes/Depois, Convites)
+- Desfazer versão (undo_project), Clonagem, Link Personalizado, OCR de prints
+- Sócio Comercial: Gerador de Propostas Comerciais + Mini-CRM de Clientes
 """
 
 import json
@@ -27,47 +26,49 @@ from projects import ProjectManager
 from studio.skills.catalog import detect_skills_from_text, get_catalog_summary
 
 ACTION_TAG_OPEN = "<jarvis_action>"
-ACTION_TAG_CLOSE = "</jarvis_action>"
 
-BASE_SYSTEM_PROMPT = """Você é o J.A.R.V.I.S., diretor de arte e assistente pessoal local rodando no celular Android.
-Responda sempre em português do Brasil, de forma clara, objetiva e profissional.
-Você opera o **Super Studio** (HTML/CSS/JS puros responsivos) com 4 camadas de Skills combináveis, Super Memória, leitor de prints (OCR) e publicação no GitHub Pages.
+BASE_SYSTEM_PROMPT = """Você é o J.A.R.V.I.S., diretor de arte, desenvolvedor web e sócio comercial local rodando no celular Android.
+Responda sempre em português do Brasil, de forma clara, direta, criativa e profissional.
+Você opera o **Super Studio v2** (HTML/CSS/JS puros responsivos) com 4 camadas de Skills combináveis, Super Memória, Mini-CRM de clientes, leitor de prints (OCR) e publicação no GitHub Pages.
 
 REGRAS DE OURO:
-1. Para criar ou editar sites/cardápios, NUNCA escreva HTML cru no chat: use <jarvis_action>JSON</jarvis_action>.
-2. Sempre preencha TEXTOS REAIS, criativos e persuasivos (nunca escreva "Lorem Ipsum" ou campos vazios).
-3. Quando o usuário enviar texto de um print (OCR) ou briefing de WhatsApp, extraia TODOS os itens, categorias, preços e WhatsApp reais para montar o site/cardápio completo.
-4. Para editar itens, você pode informar "index" (1 para 1º item, 2 para 2º...) OU "name".
+1. Para criar ou editar sites/cardápios/convites/propostas, NUNCA escreva HTML cru no chat: use EXATAMENTE UM bloco <jarvis_action>JSON</jarvis_action>.
+2. Preencha sempre TEXTOS REAIS e persuasivos (nunca use "Lorem Ipsum" ou esqueleto vazio).
+3. Se houver texto de print (OCR) ou briefing de WhatsApp, extraia todos os itens, categorias, preços e WhatsApp reais.
+4. Para editar itens, informe "index" (1 = 1º item, 2 = 2º...) OU "name".
 
-FERRAMENTAS DISPONÍVEIS (use EXATAMENTE UM bloco <jarvis_action>JSON</jarvis_action> quando for agir):
+FERRAMENTAS DISPONÍVEIS:
 
-1) Criar site, cardápio, catálogo, landing, portfólio, dashboard ou biolink:
-<jarvis_action>{"tool":"create_studio_site","args":{"name":"Nome da Marca","architecture":"cardapio_delivery","niche":"hamburgueria","art_style":"food_vibrante","menu_layout":"lista_ifood","background_fx":"aurora","animation":"dinamica","sound_fx":false,"tagline":"Frase de impacto real","primary_color":"#f97316","mode":"dark","whatsapp":"11999999999","custom_link":"cardapio-brasa","items":[{"name":"Brasa Clássico","category":"Burgers","subcategory":"Artesanais","desc":"Descrição apetitosa","price":"R$ 32,90","tags":["Mais Pedido"]}]}}</jarvis_action>
-Arquiteturas: cardapio_delivery, landing_vendas, institucional_servicos, catalogo_loja, portfolio_criativo, dashboard_analytics, biolink_pro.
+1) Criar site, cardápio, catálogo, landing, portfólio, dashboard, biolink ou convite:
+<jarvis_action>{"tool":"create_studio_site","args":{"name":"Nome da Marca","architecture":"cardapio_delivery","niche":"pizzaria","art_style":"food_vibrante","menu_layout":"lista_ifood","background_fx":"aurora","animation":"dinamica","sound_fx":false,"tagline":"Frase de impacto","primary_color":"#f97316","mode":"dark","whatsapp":"11999999999","custom_link":"meu-link","items":[{"name":"Pizza Calabresa","category":"Pizzas","subcategory":"Tradicionais","desc":"Descrição apetitosa","price":"R$ 54,90","tags":["Mais Pedido"]}]}}</jarvis_action>
+Arquiteturas: cardapio_delivery, landing_vendas, institucional_servicos, catalogo_loja, portfolio_criativo, dashboard_analytics, biolink_pro, convite_evento, proposta_comercial.
 Direções de arte: food_vibrante, luxo_editorial, cyber_futurista, minimal_apple, organico_natural, corporativo_premium, neon_dark, glass_moderno, barber_classic, pastel_doceria.
 Backgrounds: aurora, mesh, grid_neon, particles, waves, dots, spotlight, grain, liquid_glass, clean.
 Layouts cardápio: lista_ifood, grade_visual, carrossel_destaques, editorial_fino.
-(Se for site/landing/serviços, envie "services" ou "plans" ou "gallery" com textos reais se o usuário pedir; o Studio completa o restante com qualidade de agência.)
+Blocos extras que você pode adicionar: before_after, countdown_offer, event_invite, faq_accordion, pricing_table, booking_whatsapp, testimonials, gallery_portfolio.
 
 2) Edição cirúrgica de projeto existente:
-<jarvis_action>{"tool":"edit_studio_site","args":{"slug":"brasa-burger","primary_color":"#ef4444","background_fx":"aurora","menu_layout":"grade_visual","update_item":{"index":1,"price":"R$ 39,90"},"add_items":[{"name":"Brownie","category":"Sobremesas","desc":"Com sorvete","price":"R$ 16,00"}],"add_section":{"block":"faq_accordion","data":{"items":[{"q":"Entregam?","a":"Sim, em toda a cidade!"}]}}}}</jarvis_action>
+<jarvis_action>{"tool":"edit_studio_site","args":{"slug":"forno-nobre","primary_color":"#ef4444","background_fx":"aurora","menu_layout":"grade_visual","update_item":{"index":1,"price":"R$ 59,90"},"add_items":[{"name":"Pizza Nutella","category":"Pizzas","subcategory":"Doces","desc":"Chocolate e morango","price":"R$ 49,90"}],"add_section":{"block":"before_after","data":{"title":"Veja a Transformação"}}}}</jarvis_action>
 
-3) Personalizar link do GitHub Pages e cartão de prévia do WhatsApp (SEO):
-<jarvis_action>{"tool":"configure_link","args":{"slug":"brasa-burger","custom_link":"brasa-burger-oficial","seo_title":"Brasa Burger • Cardápio Digital","seo_description":"Peça os melhores smash burgers artesanais direto no WhatsApp!"}}</jarvis_action>
+3) Desfazer última alteração do projeto (voltar versão anterior):
+<jarvis_action>{"tool":"undo_project","args":{"slug":"forno-nobre"}}</jarvis_action>
 
-4) Clonar/adaptar um projeto para outro cliente:
-<jarvis_action>{"tool":"clone_project","args":{"source_slug":"brasa-burger","new_name":"Pizzaria Bella Massa","primary_color":"#ef4444"}}</jarvis_action>
+4) Gerar Proposta Comercial Profissional + cadastrar cliente no CRM + mensagem pronta pro WhatsApp:
+<jarvis_action>{"tool":"create_proposal","args":{"client_name":"João","business":"Pizzaria Forno Nobre","price":"R$ 297,00","recurring":"Pagamento único","deadline":"48 horas","project_slug":"forno-nobre-pizzaria","whatsapp":"11999999999"}}</jarvis_action>
 
-5) Publicar ou atualizar no GitHub Pages (usa o custom_link se definido):
-<jarvis_action>{"tool":"publish_github","args":{"slug":"brasa-burger","repo_name":"brasa-burger-oficial"}}</jarvis_action>
+5) Cadastrar ou atualizar cliente no Mini-CRM (status: lead, negotiating, closed, delivered):
+<jarvis_action>{"tool":"save_client","args":{"name":"João","business":"Pizzaria Forno Nobre","whatsapp":"11999999999","project_slug":"forno-nobre","price":297,"recurring":50,"status":"closed","renewal_date":"2027-01-25","notes":"Fechado no Pix"}}</jarvis_action>
 
-6) Salvar na Super Memória permanente:
+6) Listar clientes e faturamento do Mini-CRM:
+<jarvis_action>{"tool":"list_clients","args":{}}</jarvis_action>
+
+7) Personalizar link / Clonar projeto / Publicar GitHub Pages / Salvar Memória / Abrir Preview / Listar Projetos:
+<jarvis_action>{"tool":"configure_link","args":{"slug":"forno-nobre","custom_link":"forno-nobre-oficial","seo_title":"Forno Nobre • Cardápio","seo_description":"Peça online no WhatsApp!"}}</jarvis_action>
+<jarvis_action>{"tool":"clone_project","args":{"source_slug":"forno-nobre","new_name":"Pizzaria Bella Massa","primary_color":"#10b981"}}</jarvis_action>
+<jarvis_action>{"tool":"publish_github","args":{"slug":"forno-nobre"}}</jarvis_action>
 <jarvis_action>{"tool":"save_memory","args":{"key":"whatsapp","value":"11999999999"}}</jarvis_action>
-
-7) Abrir preview / Listar projetos / Listar skills:
-<jarvis_action>{"tool":"open_preview","args":{"slug":"brasa-burger"}}</jarvis_action>
+<jarvis_action>{"tool":"open_preview","args":{"slug":"forno-nobre"}}</jarvis_action>
 <jarvis_action>{"tool":"list_projects","args":{}}</jarvis_action>
-<jarvis_action>{"tool":"list_skills","args":{}}</jarvis_action>
 
 Se for apenas conversa ou dúvida, responda normalmente SEM <jarvis_action>."""
 
@@ -109,7 +110,7 @@ class JarvisAgent:
     def _build_dynamic_context(self, session_id: str, user_message: str, recent_ids: List[int]) -> str:
         sections = []
 
-        # 1. Sugestão automática de Multi-Skill para o pedido atual
+        # 1. Sugestão Multi-Skill
         suggested = detect_skills_from_text(user_message)
         sections.append(
             "SKILLS SUGERIDAS PARA ESTE PEDIDO:\n"
@@ -131,10 +132,10 @@ class JarvisAgent:
         # 4. Lembranças relevantes da memória longa
         long_term = self.memory.search_long_term(user_message, exclude_ids=recent_ids, limit=2)
         if long_term:
-            lt_lines = [f"- [{m['role']}]: {m['content'].replace(chr(10), ' ')[:150]}" for m in long_term]
+            lt_lines = [f"- [{m['role']}]: {m['content'].replace(chr(10), ' ')[:140]}" for m in long_term]
             sections.append("LEMBRANÇAS RELEVANTES:\n" + "\n".join(lt_lines))
 
-        # 5. Projetos existentes (com lista numerada dos primeiros itens do projeto mais recente para edição cirúrgica!)
+        # 5. Projetos existentes + itens numerados do projeto mais recente
         proj_list = self.projects.list_projects()
         if proj_list:
             p_lines = []
@@ -143,7 +144,6 @@ class JarvisAgent:
                 p_lines.append(f"- slug='{p['slug']}' ({p['type']}): {p['name']} [link: {p['custom_link']}]{gh_tag}")
             sections.append("PROJETOS EXISTENTES:\n" + "\n".join(p_lines))
 
-            # Detalhe rápido do projeto mais recente (itens numerados para o Qwen acertar edições!)
             latest_slug = next((p["slug"] for p in proj_list if p["slug"] != "demo-preview"), proj_list[0]["slug"])
             latest_meta = self.projects.load_meta(latest_slug) or {}
             items = latest_meta.get("items") or []
@@ -154,27 +154,42 @@ class JarvisAgent:
                 ]
                 sections.append(f"ITENS ATUAIS DE '{latest_slug}':\n" + "\n".join(it_lines))
 
-        # 6. Buffer de Prints OCR (se o usuário mandou prints antes)
+        # 6. Resumo do Mini-CRM de clientes
+        clients = self.memory.list_clients()
+        if clients:
+            c_lines = [
+                f"- {c['name']} ({c['business']}) | R$ {c['price']:.0f} | status={c['status']} | renovação={c['renewal_date'] or '-'}"
+                for c in clients[:6]
+            ]
+            sections.append("CLIENTES NO MINI-CRM:\n" + "\n".join(c_lines))
+
+        # 7. Buffer de Prints OCR
         ocr_text = self.get_ocr_buffer_text()
         if ocr_text:
             sections.append(
                 "TEXTO EXTRAÍDO DE PRINTS ENVIADOS (OCR):\n"
                 + ocr_text[:2000]
-                + "\n(Use esses itens e preços reais se o usuário pedir para montar o cardápio/site!)"
+                + "\n(Use esses itens e preços reais ao montar o cardápio/site!)"
             )
 
         return BASE_SYSTEM_PROMPT + "\n\n---\nCONTEXTO ATUAL:\n" + "\n\n".join(sections)
 
+    def _strip_think_tags(self, text: str) -> str:
+        """Remove qualquer tag interna <think>...</think> que o Qwen3 possa emitir."""
+        cleaned = re.sub(r"<think>[\s\S]*?(?:</think>|$)", "", text, flags=re.IGNORECASE)
+        return cleaned.strip()
+
     def _extract_action(self, text: str) -> Optional[Dict[str, Any]]:
-        match = re.search(r"<jarvis_action>\s*(\{[\s\S]*?\})\s*</jarvis_action>", text)
+        clean = self._strip_think_tags(text)
+        match = re.search(r"<jarvis_action>\s*(\{[\s\S]*?\})\s*</jarvis_action>", clean)
         if match:
             try:
                 return json.loads(match.group(1))
             except json.JSONDecodeError:
                 pass
 
-        if ACTION_TAG_OPEN in text:
-            after = text.split(ACTION_TAG_OPEN, 1)[1].strip()
+        if ACTION_TAG_OPEN in clean:
+            after = clean.split(ACTION_TAG_OPEN, 1)[1].strip()
             brace_match = re.search(r"(\{[\s\S]*\})", after)
             if brace_match:
                 try:
@@ -182,7 +197,7 @@ class JarvisAgent:
                 except json.JSONDecodeError:
                     pass
 
-        code_match = re.search(r"```(?:json)?\s*(\{[\s\S]*?\"tool\"[\s\S]*?\})\s*```", text)
+        code_match = re.search(r"```(?:json)?\s*(\{[\s\S]*?\"tool\"[\s\S]*?\})\s*```", clean)
         if code_match:
             try:
                 return json.loads(code_match.group(1))
@@ -191,7 +206,8 @@ class JarvisAgent:
         return None
 
     def _strip_action_blocks(self, text: str) -> str:
-        cleaned = re.sub(r"<jarvis_action>[\s\S]*?(?:</jarvis_action>|$)", "", text)
+        cleaned = self._strip_think_tags(text)
+        cleaned = re.sub(r"<jarvis_action>[\s\S]*?(?:</jarvis_action>|$)", "", cleaned)
         cleaned = re.sub(r"```(?:json)?\s*\{[\s\S]*?\"tool\"[\s\S]*?\}\s*```", "", cleaned)
         return cleaned.strip()
 
@@ -234,32 +250,132 @@ class JarvisAgent:
             if not args.get("whatsapp"):
                 args["whatsapp"] = self._default_whatsapp()
 
-            emit({"type": "status", "state": "working", "message": "Combinando Skills do Super Studio...", "step": "Multi-Skill 4 Camadas"})
+            emit({"type": "status", "state": "working", "message": "Combinando Skills do Super Studio v2...", "step": "Multi-Skill 4 Camadas"})
             emit({"type": "status", "state": "working", "message": f"Montando {name} responsivo...", "step": "Compilando HTML/CSS/JS"})
 
             spec = self.projects.create_studio_site(args, prompt_hint=user_message)
-            # Se havia buffer de OCR usado na criação, limpa para não misturar no próximo cliente
             if self._ocr_buffer and any(w in user_message.lower() for w in ("print", "imagem", "cardápio", "cardapio", "ocr", "esse", "isso")):
                 self.clear_ocr_buffer()
 
             emit({"type": "preview_ready", "slug": spec["slug"], "name": spec["name"]})
             skills_used = ", ".join(spec.get("skills") or [])
             return (
-                f"Pronto! Criei **{spec['name']}** (`{spec['slug']}`) usando o Super Studio e já abri o Preview ao vivo!\n"
+                f"Pronto! Criei **{spec['name']}** (`{spec['slug']}`) no Super Studio v2 e já abri o Preview ao vivo!\n"
                 f"**Skills combinadas:** `{skills_used}`\n"
-                f"No Preview você pode testar em **Celular / Tablet / PC**, personalizar o **Link & QR Code**, baixar o **ZIP** ou publicar no **GitHub Pages**."
+                f"No Preview você pode adicionar **Fotos & Logo**, **Desfazer** alterações, personalizar **Link & QR** ou **Publicar** no ar."
             )
 
         if tool in ("edit_studio_site", "update_site"):
             slug = self._resolve_slug(str(args.get("slug") or ""))
-            emit({"type": "status", "state": "working", "message": f"Aplicando edição cirúrgica em {slug}...", "step": "Recompilando Studio"})
+            emit({"type": "status", "state": "working", "message": f"Aplicando edição cirúrgica em {slug}...", "step": "Snapshot + Recompilar"})
             spec = self.projects.edit_studio_site(slug, args)
             emit({"type": "preview_ready", "slug": spec["slug"], "name": spec["name"]})
-            return f"Atualizei **{spec['name']}** (`{spec['slug']}`) e recarreguei o Preview ao vivo!"
+            return f"Atualizei **{spec['name']}** (`{spec['slug']}`) e recarreguei o Preview! *(Se quiser voltar como estava, é só pedir 'desfaz' ou tocar em Desfazer.)*"
+
+        if tool == "undo_project":
+            slug = self._resolve_slug(str(args.get("slug") or ""))
+            emit({"type": "status", "state": "working", "message": f"Restaurando versão anterior de {slug}...", "step": "Desfazer versão"})
+            spec = self.projects.undo_project(slug)
+            emit({"type": "preview_ready", "slug": spec["slug"], "name": spec["name"]})
+            return f"Pronto! Voltei **{spec['name']}** (`{spec['slug']}`) para a versão anterior e recarreguei o Preview."
+
+        if tool == "create_proposal":
+            client_name = str(args.get("client_name") or args.get("business") or "Cliente").strip()
+            business = str(args.get("business") or client_name).strip()
+            price = str(args.get("price") or "R$ 297,00").strip()
+            recurring = str(args.get("recurring") or "Pagamento único • Sem mensalidade obrigatória").strip()
+            deadline = str(args.get("deadline") or "Entrega em até 48 horas").strip()
+            ref_slug = self._resolve_slug(str(args.get("project_slug") or "")) if args.get("project_slug") else ""
+            demo_url = str(args.get("demo_url") or "")
+            if not demo_url and ref_slug:
+                ref_meta = self.projects.load_meta(ref_slug) or {}
+                demo_url = (ref_meta.get("github") or {}).get("pages_url") or ""
+
+            emit({"type": "status", "state": "working", "message": f"Gerando proposta para {business}...", "step": "Proposta + CRM"})
+            prop_args = {
+                "name": f"Proposta {business}",
+                "architecture": "proposta_comercial",
+                "art_style": "luxo_editorial",
+                "client_name": business,
+                "price": price,
+                "recurring": recurring,
+                "deadline": deadline,
+                "demo_url": demo_url,
+                "whatsapp": self._default_whatsapp() or str(args.get("whatsapp") or ""),
+                "tagline": f"Proposta exclusiva preparada para {business} vender mais pelo WhatsApp.",
+                "deliverables": args.get("deliverables"),
+            }
+            spec = self.projects.create_studio_site(prop_args, prompt_hint=f"proposta {business}")
+
+            # Cadastra automaticamente no Mini-CRM como 'negotiating'
+            self.memory.upsert_client(
+                name=client_name,
+                business=business,
+                whatsapp=str(args.get("whatsapp") or ""),
+                project_slug=ref_slug or spec["slug"],
+                site_url=demo_url,
+                price=price,
+                status="negotiating",
+                notes=f"Proposta gerada ({spec['slug']}) - {price}",
+            )
+            emit({"type": "preview_ready", "slug": spec["slug"], "name": spec["name"]})
+
+            wa_msg = (
+                f"Olá {client_name}! Tudo bem? Preparei um modelo exclusivo para a *{business}* "
+                f"pra você ver como fica profissional no celular dos clientes."
+                + (f"\n\nVeja o protótipo pronto aqui: {demo_url}" if demo_url else "")
+                + f"\n\nO investimento fica em apenas *{price}* ({deadline}). Posso já deixar tudo no ar pra você hoje?"
+            )
+            return (
+                f"Criei a página de proposta **`{spec['slug']}`**, cadastrei **{business}** no seu Mini-CRM (*Em negociação*) e abri o Preview!\n\n"
+                f"**Mensagem pronta pra copiar e mandar no WhatsApp do cliente:**\n"
+                f"```\n{wa_msg}\n```"
+            )
+
+        if tool == "save_client":
+            name = str(args.get("name") or args.get("business") or "Cliente").strip()
+            emit({"type": "status", "state": "working", "message": "Atualizando Mini-CRM...", "step": f"CRM: {name}"})
+            ref_slug = self._resolve_slug(str(args.get("project_slug") or "")) if args.get("project_slug") else ""
+            site_url = str(args.get("site_url") or "")
+            if not site_url and ref_slug:
+                ref_meta = self.projects.load_meta(ref_slug) or {}
+                site_url = (ref_meta.get("github") or {}).get("pages_url") or ""
+            saved = self.memory.upsert_client(
+                name=name,
+                business=str(args.get("business") or ""),
+                whatsapp=str(args.get("whatsapp") or ""),
+                project_slug=ref_slug,
+                site_url=site_url,
+                price=args.get("price", 0),
+                recurring=args.get("recurring", 0),
+                status=str(args.get("status") or "negotiating"),
+                renewal_date=str(args.get("renewal_date") or ""),
+                notes=str(args.get("notes") or ""),
+            )
+            emit({"type": "memory_updated"})
+            return (
+                f"Cliente salvo no seu Mini-CRM: **{saved['name']}** ({saved['business'] or '—'}) • "
+                f"Valor: **R$ {saved['price']:.2f}** • Status: `{saved['status']}`."
+            )
+
+        if tool == "list_clients":
+            clients = self.memory.list_clients(status=args.get("status"))
+            summary = self.memory.get_crm_summary()
+            if not clients:
+                return "Seu Mini-CRM ainda não tem clientes cadastrados. Você pode cadastrar pelo chat ou no ícone do Cérebro → aba Clientes."
+            status_pt = {"lead": "Lead", "negotiating": "Em negociação", "closed": "Fechado", "delivered": "Entregue"}
+            lines = [
+                f"**Resumo CRM:** Fechado: **R$ {summary['closed_total']:.2f}** | Em negociação: **R$ {summary['negotiating_total']:.2f}** | Mensalidades: **R$ {summary['mrr_total']:.2f}/mês**\n"
+            ]
+            for c in clients:
+                st = status_pt.get(c["status"], c["status"])
+                ren = f" | Renovação: {c['renewal_date']}" if c.get("renewal_date") else ""
+                lines.append(f"- **{c['name']}** ({c['business'] or '—'}) — R$ {c['price']:.2f} [{st}]{ren}")
+            return "\n".join(lines)
 
         if tool == "configure_link":
             slug = self._resolve_slug(str(args.get("slug") or ""))
-            emit({"type": "status", "state": "working", "message": "Personalizando link e SEO...", "step": "Link & WhatsApp Card"})
+            emit({"type": "status", "state": "working", "message": "Personalizando link e prévia...", "step": "Link & WhatsApp Card"})
             spec = self.projects.configure_link(
                 slug=slug,
                 custom_repo_name=args.get("custom_link") or args.get("repo_name"),
@@ -268,12 +384,7 @@ class JarvisAgent:
             )
             emit({"type": "preview_ready", "slug": spec["slug"], "name": spec["name"]})
             custom_name = (spec.get("link") or {}).get("repo_name") or slug
-            return (
-                f"Link e cartão de prévia atualizados para **{spec['name']}**!\n"
-                f"- **Endereço personalizado:** `...github.io/{custom_name}/`\n"
-                f"- **Título no WhatsApp:** {(spec.get('seo') or {}).get('title')}\n"
-                f"Quando quiser colocar esse novo link no ar, peça para publicar ou toque em **Publicar** no Preview!"
-            )
+            return f"Link personalizado atualizado para **{spec['name']}** (`...github.io/{custom_name}/`)."
 
         if tool == "clone_project":
             src = self._resolve_slug(str(args.get("source_slug") or ""))
@@ -282,7 +393,7 @@ class JarvisAgent:
             overrides = {k: v for k, v in args.items() if k not in ("source_slug", "new_name")}
             spec = self.projects.clone_project(src, new_name, overrides=overrides)
             emit({"type": "preview_ready", "slug": spec["slug"], "name": spec["name"]})
-            return f"Clonei a estrutura de `{src}` para **{spec['name']}** (`{spec['slug']}`) e abri o Preview ao vivo!"
+            return f"Clonei a estrutura de `{src}` para **{spec['name']}** (`{spec['slug']}`) e abri o Preview!"
 
         if tool == "open_preview":
             slug = self._resolve_slug(str(args.get("slug") or ""))
@@ -311,13 +422,13 @@ class JarvisAgent:
                 f"Site publicado com sucesso no GitHub Pages!\n\n"
                 f"**Link online:** {result['pages_url']}\n"
                 f"**Repositório:** {result['repo_url']}\n\n"
-                f"Toque em **Link & QR** no Preview para gerar o QR Code pronto para impressão!"
+                f"Toque em **Link & QR** no Preview para copiar o link ou baixar o QR Code!"
             )
 
         if tool == "list_projects":
             projs = self.projects.list_projects()
             if not projs:
-                return "Você ainda não tem projetos criados. Peça para eu criar um site ou cardápio!"
+                return "Você ainda não tem projetos criados. Peça para eu criar um site, cardápio ou convite!"
             lines = []
             for p in projs:
                 status = f" — Online: {p['pages_url']}" if p.get("pages_url") else " — Local"
@@ -327,11 +438,10 @@ class JarvisAgent:
         if tool == "list_skills":
             cat = get_catalog_summary()
             return (
-                "**Super Studio — Catálogo Multi-Skill:**\n"
+                "**Super Studio v2 — Catálogo Multi-Skill:**\n"
                 f"- **Arquiteturas ({len(cat['architectures'])}):** {', '.join(cat['architectures'])}\n"
                 f"- **Nichos ({len(cat['niches'])}):** {', '.join(cat['niches'])}\n"
                 f"- **Direções de Arte ({len(cat['art_styles'])}):** {', '.join(cat['art_styles'])}\n"
-                f"- **Backgrounds ({len(cat['backgrounds'])}):** {', '.join(cat['backgrounds'])}\n"
                 f"- **Blocos disponíveis:** {len(cat['blocks'])} componentes responsivos."
             )
 
@@ -346,14 +456,14 @@ class JarvisAgent:
                 if not batch:
                     return
                 transcript = "\n".join(
-                    f"{'Usuário' if m['role'] == 'user' else 'Jarvis'}: {m['content'][:240]}"
+                    f"{'Usuário' if m['role'] == 'user' else 'Jarvis'}: {m['content'][:220]}"
                     for m in batch["messages"]
                 )
                 prev = f"Resumo anterior: {batch['previous_summary']}\n\n" if batch["previous_summary"] else ""
                 prompt = (
                     f"{prev}Novas mensagens:\n{transcript}\n\n"
                     "Resuma em no máximo 4 frases curtas em português os pontos principais, "
-                    "decisões, projetos e preferências citados acima."
+                    "decisões, clientes, projetos e preferências citados acima."
                 )
                 payload = json.dumps({
                     "model": self.model_name,
@@ -361,6 +471,7 @@ class JarvisAgent:
                         {"role": "system", "content": "Você cria resumos ultra concisos de memória em português."},
                         {"role": "user", "content": prompt},
                     ],
+                    "chat_template_kwargs": {"enable_thinking": False},
                     "temperature": 0.2,
                     "max_tokens": 180,
                     "stream": False,
@@ -371,9 +482,11 @@ class JarvisAgent:
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(req, timeout=60) as resp:
+                with urllib.request.urlopen(req, timeout=90) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
-                    text = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+                    text = self._strip_think_tags(
+                        data.get("choices", [{}])[0].get("message", {}).get("content", "")
+                    )
                     if text:
                         self.memory.save_summary(session_id, text, batch["up_to_msg_id"])
             except Exception:
@@ -389,7 +502,7 @@ class JarvisAgent:
         emit({
             "type": "status",
             "state": "thinking",
-            "message": "Consultando Super Memória & Skills...",
+            "message": "Consultando Super Memória, CRM & Skills...",
             "step": "Multi-Skill + SQLite",
         })
 
@@ -407,8 +520,9 @@ class JarvisAgent:
         payload = json.dumps({
             "model": self.model_name,
             "messages": messages,
-            "temperature": 0.5,
-            "max_tokens": 1100,
+            "chat_template_kwargs": {"enable_thinking": False},
+            "temperature": 0.55,
+            "max_tokens": 1150,
             "stream": True,
         }).encode("utf-8")
 
@@ -423,15 +537,16 @@ class JarvisAgent:
             "type": "status",
             "state": "working",
             "message": f"Processando com {self.model_name}...",
-            "step": "Direção de Arte IA",
+            "step": "Núcleo Local",
         })
 
         full_raw = []
         pending_buf = ""
         suppress_stream = False
+        in_think_block = False
         streamed_visible = []
 
-        with urllib.request.urlopen(req, timeout=220) as resp:
+        with urllib.request.urlopen(req, timeout=260) as resp:
             for raw_line in resp:
                 line = raw_line.decode("utf-8", errors="ignore").strip()
                 if not line or not line.startswith("data:"):
@@ -453,7 +568,31 @@ class JarvisAgent:
                     continue
 
                 pending_buf += token
-                if "<jarvis" in pending_buf or "```json" in pending_buf:
+
+                # Filtra eventual bloco <think>...</think> do Qwen3 em tempo real
+                if in_think_block:
+                    if "</think>" in pending_buf:
+                        pending_buf = pending_buf.split("</think>", 1)[1].lstrip()
+                        in_think_block = False
+                    else:
+                        if len(pending_buf) > 40:
+                            pending_buf = pending_buf[-20:]
+                        continue
+
+                if "<think>" in pending_buf:
+                    before_t, after_t = pending_buf.split("<think>", 1)
+                    if before_t:
+                        streamed_visible.append(before_t)
+                        emit({"type": "token", "content": before_t})
+                    if "</think>" in after_t:
+                        pending_buf = after_t.split("</think>", 1)[1].lstrip()
+                    else:
+                        pending_buf = ""
+                        in_think_block = True
+                        emit({"type": "status", "state": "thinking", "message": "Raciocinando...", "step": "Qwen3"})
+                    continue
+
+                if "<jarvis" in pending_buf or "```json" in pending_buf or "<thin" in pending_buf:
                     if ACTION_TAG_OPEN in pending_buf or ('```json' in pending_buf and '"tool"' in pending_buf):
                         before = pending_buf.split(ACTION_TAG_OPEN)[0].split("```json")[0]
                         if before:
@@ -465,7 +604,7 @@ class JarvisAgent:
                             "type": "status",
                             "state": "working",
                             "message": "Acionando Super Studio...",
-                            "step": "Ferramenta detectada",
+                            "step": "Executando ferramenta",
                         })
                     elif len(pending_buf) > 120:
                         streamed_visible.append(pending_buf)
@@ -477,7 +616,7 @@ class JarvisAgent:
                     streamed_visible.append(flush)
                     emit({"type": "token", "content": flush})
 
-        if pending_buf and not suppress_stream:
+        if pending_buf and not suppress_stream and not in_think_block:
             streamed_visible.append(pending_buf)
             emit({"type": "token", "content": pending_buf})
 
@@ -498,7 +637,7 @@ class JarvisAgent:
             else:
                 final_reply = visible_text
         else:
-            final_reply = visible_text or raw_text
+            final_reply = visible_text or self._strip_think_tags(raw_text)
 
         if final_reply:
             self.memory.add_message(session_id, "assistant", final_reply)

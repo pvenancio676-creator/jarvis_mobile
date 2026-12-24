@@ -69,9 +69,9 @@ def _sync_project_to_staging(project_dir: Path, staging_dir: Path):
         else:
             item.unlink()
 
-    # Copia arquivos atualizados do projeto
+    # Copia arquivos atualizados do projeto (incluindo assets/, ignorando .git e .history)
     for item in project_dir.iterdir():
-        if item.name in (".git", ".jarvis_write_test"):
+        if item.name in (".git", ".history", ".jarvis_write_test"):
             continue
         dest = staging_dir / item.name
         if item.is_dir():

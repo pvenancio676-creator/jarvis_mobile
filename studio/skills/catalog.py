@@ -87,6 +87,22 @@ ARCHITECTURE_SKILLS: Dict[str, Dict[str, Any]] = {
         "default_sections": ["hero_biolink", "biolink_links", "location_hours"],
         "keywords": ["biolink", "bio", "linktree", "links", "instagram"],
     },
+    "convite_evento": {
+        "name": "Convite Digital Interativo (RSVP)",
+        "type": "convite",
+        "nav_style": "none",
+        "hero": "hero_editorial",
+        "default_sections": ["hero_editorial", "event_invite"],
+        "keywords": ["convite", "aniversário", "aniversario", "casamento", "evento", "festa", "formatura", "chá de", "rsvp"],
+    },
+    "proposta_comercial": {
+        "name": "Proposta Comercial Profissional",
+        "type": "proposta",
+        "nav_style": "nav_minimal",
+        "hero": "hero_editorial",
+        "default_sections": ["hero_editorial", "proposal_block", "trust_badges", "faq_accordion"],
+        "keywords": ["proposta", "orçamento", "orcamento", "comercial"],
+    },
 }
 
 ART_SKILLS: Dict[str, List[str]] = {
@@ -376,6 +392,88 @@ NICHE_SKILLS: Dict[str, Dict[str, Any]] = {
             {"icon": "🧼", "name": "Higienização Interna Detalhada", "desc": "Limpeza profunda de bancos, teto e ar-condicionado.", "price": "A partir R$ 180"},
         ],
     },
+    "petshop_banho": {
+        "keywords": ["petshop", "pet shop", "pet", "banho e tosa", "tosa", "veterinário", "veterinario", "cachorro", "gato"],
+        "arch": "institucional_servicos",
+        "art": "organico_natural",
+        "emoji": "🐾",
+        "tagline": "Cuidado, carinho e higiene profissional para o seu pet sair cheiroso, feliz e seguro.",
+        "services": [
+            {"icon": "🛁", "name": "Banho & Tosa Higiênica", "desc": "Produtos hipoalergênicos, secagem silenciosa e cuidado extremo.", "price": "A partir R$ 55"},
+            {"icon": "✂️", "name": "Tosa na Tesoura / Raça", "desc": "Acabamento impecável respeitando o padrão e conforto do seu pet.", "price": "A partir R$ 85"},
+            {"icon": "🚐", "name": "Táxi Dog Busca e Entrega", "desc": "Conforto e praticidade buscando seu pet em casa com horário marcado.", "price": "Consulte"},
+        ],
+    },
+    "assistencia_celular": {
+        "keywords": ["assistência", "assistencia", "celular", "iphone", "tela", "conserto", "manutenção", "informática", "notebook"],
+        "arch": "institucional_servicos",
+        "art": "cyber_futurista",
+        "emoji": "📱",
+        "tagline": "Reparo rápido com peças de alta qualidade, orçamento transparente e garantia no serviço.",
+        "services": [
+            {"icon": "📲", "name": "Troca de Tela & Vidro", "desc": "Reparo expresso em até 1 hora com teste completo de touch e cores.", "price": "Orçamento"},
+            {"icon": "🔋", "name": "Troca de Bateria", "desc": "Recupere a autonomia original do seu aparelho com garantia.", "price": "A partir R$ 120"},
+            {"icon": "🛠️", "name": "Diagnóstico & Placa", "desc": "Análise técnica avançada para aparelhos molhados ou sem ligar.", "price": "Grátis"},
+        ],
+    },
+    "estetica_unhas_cilios": {
+        "keywords": ["cílios", "cilios", "unha", "unhas", "nail", "designer", "sobrancelha", "lash", "micropigmentação", "estética", "estetica", "botox", "pele"],
+        "arch": "institucional_servicos",
+        "art": "pastel_doceria",
+        "emoji": "💅",
+        "has_before_after": True,
+        "tagline": "Realce sua beleza natural com técnicas modernas, materiais premium e atendimento exclusivo.",
+        "services": [
+            {"icon": "✨", "name": "Extensão de Cílios (Volume)", "desc": "Olhar marcante, leve e duradouro personalizado para o formato dos seus olhos.", "price": "R$ 130,00"},
+            {"icon": "💅", "name": "Alongamento em Gel / Fibra", "desc": "Acabamento fino, natural e altíssima durabilidade.", "price": "R$ 140,00"},
+            {"icon": "🌿", "name": "Design de Sobrancelhas + Henna", "desc": "Mapeamento facial para simetria perfeita.", "price": "R$ 45,00"},
+        ],
+    },
+    "fotografo_video": {
+        "keywords": ["fotógrafo", "fotografo", "fotografia", "ensaio", "filmmaker", "vídeo", "video", "drone", "audiovisual"],
+        "arch": "portfolio_criativo",
+        "art": "luxo_editorial",
+        "emoji": "📸",
+        "tagline": "Imagens cinematográficas que eternizam momentos e elevam o posicionamento da sua marca.",
+        "gallery": [
+            {"title": "Ensaio Editorial & Retratos", "category": "Retratos", "desc": "Direção leve, iluminação natural e tratamento de cor autoral.", "emoji": "📸"},
+            {"title": "Cobertura de Eventos", "category": "Eventos", "desc": "Registro espontâneo e entrega rápida em galeria digital.", "emoji": "🎬"},
+            {"title": "Conteúdo Comercial para Marcas", "category": "Comercial", "desc": "Fotos e vídeos verticais pensados para vender no Instagram.", "emoji": "✨"},
+        ],
+    },
+    "eventos_convites": {
+        "keywords": ["convite", "aniversário", "aniversario", "casamento", "15 anos", "festa", "formatura", "chá revelação", "evento"],
+        "arch": "convite_evento",
+        "art": "luxo_editorial",
+        "emoji": "🎉",
+        "tagline": "Será uma alegria imensa compartilhar este momento tão especial com você!",
+    },
+    "reformas_servicos": {
+        "keywords": ["reforma", "eletricista", "pintor", "ar condicionado", "marcenaria", "pedreiro", "encanador", "energia solar", "móveis planejados"],
+        "arch": "institucional_servicos",
+        "art": "corporativo_premium",
+        "emoji": "🏗️",
+        "has_before_after": True,
+        "tagline": "Execução limpa, cumprimento rigoroso de prazo e acabamento de alto padrão.",
+        "services": [
+            {"icon": "📐", "name": "Visita Técnica & Orçamento", "desc": "Levantamento detalhado sem surpresas no valor final.", "price": "Agende"},
+            {"icon": "🔨", "name": "Execução Completa", "desc": "Equipe qualificada, organização no local e materiais de primeira.", "price": "Sob medida"},
+            {"icon": "🛡️", "name": "Garantia do Serviço", "desc": "Compromisso real com sua tranquilidade após a entrega.", "price": "Incluso"},
+        ],
+    },
+    "suplementos_fit": {
+        "keywords": ["suplemento", "suplementos", "whey", "creatina", "pré-treino", "pre-treino", "vitamina", "nutrição esportiva"],
+        "arch": "catalogo_loja",
+        "art": "neon_dark",
+        "emoji": "⚡",
+        "menu_layout": "grade_visual",
+        "tagline": "Suplementos 100% originais com entrega rápida no mesmo dia e preços imbatíveis.",
+        "items": [
+            {"name": "Whey Protein Concentrado 900g", "category": "Proteínas", "desc": "24g de proteína por dose, alta dissolução e sabores incríveis.", "price": "R$ 119,90", "old_price": "R$ 139,90", "tags": ["Mais Pedido", "Promoção"], "featured": True, "variants": [{"name": "Chocolate Belga", "price": 119.9}, {"name": "Baunilha", "price": 119.9}, {"name": "Morango", "price": 119.9}]},
+            {"name": "Creatina Monohidratada 300g", "category": "Performance", "desc": "100% pura com selo de qualidade para força e explosão muscular.", "price": "R$ 79,90", "tags": ["Mais Pedido"], "featured": True},
+            {"name": "Pré-Treino Nitro 300g", "category": "Energia", "desc": "Foco extremo, beta-alanina e energia limpa para treinos intensos.", "price": "R$ 89,90", "tags": ["Novo"]},
+        ],
+    },
     "geral_negocios": {
         "keywords": [],
         "arch": "institucional_servicos",
@@ -593,9 +691,45 @@ def _build_default_sections(
         "hours": str(raw_args.get("hours") or "Aberto hoje • Confira horários"),
     }
 
-    if arch_key in ("cardapio_delivery", "catalogo_loja"):
+    if arch_key == "convite_evento":
         return [
-            {"block": hero_block, "data": hero_data},
+            {"block": "hero_editorial", "data": {**hero_data, "cta_primary": "Confirmar Presença", "cta_primary_href": "#convite"}},
+            {
+                "block": "event_invite",
+                "data": {
+                    "title": str(raw_args.get("invite_title") or f"Você é nosso convidado especial!"),
+                    "event_date": str(raw_args.get("event_date") or ""),
+                    "date_display": str(raw_args.get("date_display") or raw_args.get("hours") or "Sábado • 19h30"),
+                    "location": str(raw_args.get("location") or raw_args.get("address") or "Local do Evento"),
+                    "dress_code": str(raw_args.get("dress_code") or "Traje Esporte Fino"),
+                    "gift_info": str(raw_args.get("gift_info") or "Sua presença é o nosso maior presente!"),
+                },
+            },
+        ]
+
+    if arch_key == "proposta_comercial":
+        return [
+            {"block": "hero_editorial", "data": {**hero_data, "badge": "Proposta Comercial", "cta_primary": "Ver Investimento", "cta_primary_href": "#proposta"}},
+            {
+                "block": "proposal_block",
+                "data": {
+                    "client_name": str(raw_args.get("client_name") or name),
+                    "price": str(raw_args.get("price") or "R$ 297,00"),
+                    "recurring": str(raw_args.get("recurring") or "Pagamento único • Sem mensalidade obrigatória"),
+                    "deadline": str(raw_args.get("deadline") or "Entrega em até 48 horas"),
+                    "demo_url": str(raw_args.get("demo_url") or ""),
+                    "deliverables": raw_args.get("deliverables") if isinstance(raw_args.get("deliverables"), list) else None,
+                },
+            },
+            {"block": "trust_badges", "data": {}},
+            {"block": "faq_accordion", "data": {"items": faqs}},
+        ]
+
+    if arch_key in ("cardapio_delivery", "catalogo_loja"):
+        secs = [{"block": hero_block, "data": hero_data}]
+        if raw_args.get("coupon_code") or arch_key == "catalogo_loja":
+            secs.append({"block": "countdown_offer", "data": {"coupon_code": str(raw_args.get("coupon_code") or "PRIMEIRA10")}})
+        secs.extend([
             {
                 "block": "menu_pro",
                 "data": {
@@ -610,7 +744,8 @@ def _build_default_sections(
             {"block": "google_reviews", "data": {"score": "4.9", "total": "320+ clientes satisfeitos"}},
             {"block": "testimonials", "data": {"items": testimonials}},
             {"block": "location_hours", "data": {"address": hero_data["address"]}},
-        ]
+        ])
+        return secs
 
     if arch_key == "dashboard_analytics":
         return [
@@ -700,8 +835,10 @@ def _build_default_sections(
         {"block": hero_block, "data": hero_data},
         {"block": "trust_badges", "data": {}},
         {"block": "services_grid", "data": {"items": services}},
-        {"block": "about_story", "data": {"story": tagline}},
     ]
+    if niche.get("has_before_after") or raw_args.get("before_after"):
+        secs.append({"block": "before_after", "data": {}})
+    secs.append({"block": "about_story", "data": {"story": tagline}})
     if plans:
         secs.append({"block": "pricing_table", "data": {"plans": plans}})
     secs.extend([

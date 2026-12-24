@@ -12,6 +12,7 @@ from studio.blocks.navigation import render_navigation
 from studio.blocks.sections_dashboard import render_dashboard_block
 from studio.blocks.sections_marketing import render_marketing_block
 from studio.blocks.sections_social import render_social_block
+from studio.blocks.sections_special import render_special_block
 
 HERO_BLOCKS = {
     "hero_impact",
@@ -56,8 +57,15 @@ DASHBOARD_BLOCKS = {
     "activity_feed",
 }
 
+SPECIAL_BLOCKS = {
+    "before_after",
+    "event_invite",
+    "countdown_offer",
+    "proposal_block",
+}
+
 ALL_BLOCKS = sorted(
-    HERO_BLOCKS | MARKETING_BLOCKS | SOCIAL_BLOCKS | DASHBOARD_BLOCKS | {"menu_pro"}
+    HERO_BLOCKS | MARKETING_BLOCKS | SOCIAL_BLOCKS | DASHBOARD_BLOCKS | SPECIAL_BLOCKS | {"menu_pro"}
 )
 
 
@@ -91,6 +99,10 @@ def render_block(
         h, c, j = render_dashboard_block(bid, data, blueprint, theme, section_index)
         return h, c, j, "dashboard", f"dash_{bid}_{section_index}"
 
+    if bid in SPECIAL_BLOCKS:
+        h, c, j = render_special_block(bid, data, blueprint, theme, section_index)
+        return h, c, j, "special", f"spc_{bid}_{section_index}"
+
     return "", "", "", "", ""
 
 
@@ -100,6 +112,7 @@ __all__ = [
     "MARKETING_BLOCKS",
     "SOCIAL_BLOCKS",
     "DASHBOARD_BLOCKS",
+    "SPECIAL_BLOCKS",
     "render_block",
     "render_navigation",
     "render_footer",
